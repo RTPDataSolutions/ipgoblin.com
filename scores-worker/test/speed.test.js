@@ -1,5 +1,7 @@
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import worker from '../src/index.js';
 import { fakeD1 } from './d1.js';
@@ -146,6 +148,7 @@ function request(path, init = {}, cf) {
 const call = (path, init, cf) => worker.fetch(request(path, init, cf), env);
 
 const STARLINK = { country: 'US', asn: 14593, asOrganization: 'Space Exploration Technologies Corporation' };
+const ATT = { country: 'US', asn: 7018, asOrganization: 'AT&T Enterprises, LLC' };
 
 async function post(result, { player = playerId(), name = 'SPEEDY', origin = SITE, cf = STARLINK } = {}) {
   const headers = { 'content-type': 'application/json' };
@@ -273,19 +276,50 @@ test('a ping faster than the network allows is refused', async () => {
   assert.equal((await post({ ...honest, ping: 48 })).status, 200);
 });
 
-test('a best only moves up, a new name follows the tester, and ties go to the first', async () => {
+test('a line only moves up, takes the name used last, and ties go to the first', async () => {
   const player = playerId();
   const best = await simulate({ down: 500 });
   await post(best, { player, name: 'MEL' });
   const slower = await post(await simulate({ down: 300 }), { player, name: 'MELLY' });
   assert.equal(slower.body.posted.improved, false);
   assert.deepEqual(slower.body.top.map((e) => [e.name, e.down]), [['MELLY', best.down]]);
+  assert.equal(slower.body.yours.rank, 1);
   assert.equal(runCount(), 2);
 
   clock += 1000;
   await post(await simulate({ down: 500 }), { name: 'TWIN' });
   const lb = await board();
   assert.deepEqual(lb.body.top.map((e) => e.name), ['MELLY', 'TWIN']);
+});
+
+test('a tester qualifies separately on each network they race from', async () => {
+  // Launch day: Starlink, then a faster run on AT&T, then a slower one on
+  // Starlink, all from one browser. Each network keeps its own line and name.
+  const player = playerId();
+  const starlink = await simulate({ down: 120 });
+  assert.equal((await post(starlink, { player, name: 'MJSC' })).body.yours.rank, 1);
+
+  const att = await post(await simulate({ down: 200 }), { player, name: 'MJSA', cf: ATT });
+  assert.equal(att.status, 200, JSON.stringify(att.body));
+  assert.equal(att.body.posted.improved, true);
+  assert.deepEqual(att.body.top.map((e) => [e.name, e.isp, e.you]), [
+    ['MJSA', 'AT&T Enterprises', true],
+    ['MJSC', 'Starlink', true],
+  ]);
+  assert.equal(att.body.yours.isp, 'AT&T Enterprises');
+
+  const slower = await post(await simulate({ down: 80 }), { player, name: 'MJSC' });
+  assert.equal(slower.body.posted.improved, false);
+  // After a post, `yours` is the line for the network the run came from.
+  assert.deepEqual(
+    [slower.body.yours.rank, slower.body.yours.name, slower.body.yours.down, slower.body.yours.isp],
+    [2, 'MJSC', starlink.down, 'Starlink'],
+  );
+  assert.deepEqual(slower.body.top.map((e) => e.name), ['MJSA', 'MJSC']);
+
+  // Reading the board, it is the tester's best line.
+  assert.equal((await board(`?player=${player}`)).body.yours.name, 'MJSA');
+  assert.equal(runCount(), 3);
 });
 
 test('the board holds a hundred, and a faster run knocks the hundredth off', async () => {
@@ -329,8 +363,10 @@ test('the board is open to read, marks your line, and hides who moderation hid',
   lb = await board(`?player=${me}`);
   assert.deepEqual(lb.body.top.map((e) => [e.rank, e.name, !!e.you]), [[1, 'ME', true]]);
 
-  // A hidden tester's next run does not bring them back.
-  await post(await simulate({ down: 950 }), { player: env.DB.sqlite.prepare("SELECT player FROM speed_bests WHERE name = 'CHEAT'").get().player, name: 'CHEAT' });
+  // A hidden tester's next run does not bring them back, from any network.
+  const cheat = env.DB.sqlite.prepare("SELECT player FROM speed_bests WHERE name = 'CHEAT'").get().player;
+  await post(await simulate({ down: 950 }), { player: cheat, name: 'CHEAT' });
+  await post(await simulate({ down: 960 }), { player: cheat, name: 'CHEAT', cf: ATT });
   assert.deepEqual((await board()).body.top.map((e) => e.name), ['ME']);
 });
 
@@ -382,4 +418,44 @@ test('receipts from the real speed worker are accepted', async () => {
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.yours.rank, 1);
+});
+
+test('migration 0003 rebuilds the board from the runs, one line per tester per network', () => {
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../migrations/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  const at = files.indexOf('0003_speed_by_network.sql');
+  assert.ok(at > 0);
+  for (const f of files.slice(0, at)) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+
+  // Launch day under one line per tester: the AT&T run replaced the Starlink
+  // line, then a slower Starlink run renamed it. Plus a hidden tester and one
+  // whose network Cloudflare did not report.
+  const run = db.prepare(`
+    INSERT INTO speed_runs (test, player, name, down, up, ping, jitter, down_bound, up_bound,
+                            rtt, colo, country, asn, isp, created_at)
+    VALUES (?, ?, ?, ?, 5, 30, 2, ?, 6, NULL, 'IAD', 'US', ?, ?, ?)`);
+  run.run('test-0000000000001', 'mel', 'MJSC', 128.75, 144.09, 14593, 'Starlink', 1000);
+  run.run('test-0000000000002', 'mel', 'MJSA', 130.68, 153.43, 7018, 'AT&T Enterprises', 2000);
+  run.run('test-0000000000003', 'mel', 'MJSC', 82.95, 78.43, 14593, 'Starlink', 3000);
+  run.run('test-0000000000004', 'hid', 'CHEAT', 900, 950, 14593, 'Starlink', 4000);
+  run.run('test-0000000000005', 'anon', 'NOWHERE', 10, 12, null, null, 5000);
+  const best = db.prepare(`
+    INSERT INTO speed_bests (player, name, down, up, ping, colo, country, asn, isp, created_at, hidden)
+    VALUES (?, ?, ?, 5, 30, 'IAD', 'US', ?, ?, ?, ?)`);
+  best.run('mel', 'MJSC', 130.68, 7018, 'AT&T Enterprises', 2000, 0);
+  best.run('hid', 'CHEAT', 900, 14593, 'Starlink', 4000, 1);
+  best.run('anon', 'NOWHERE', 10, null, null, 5000, 0);
+
+  for (const f of files.slice(at)) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+
+  const lines = db.prepare('SELECT player, asn, name, down, isp, created_at, hidden FROM speed_bests ORDER BY down DESC')
+    .all().map((r) => ({ ...r }));
+  assert.deepEqual(lines, [
+    { player: 'hid', asn: 14593, name: 'CHEAT', down: 900, isp: 'Starlink', created_at: 4000, hidden: 1 },
+    { player: 'mel', asn: 7018, name: 'MJSA', down: 130.68, isp: 'AT&T Enterprises', created_at: 2000, hidden: 0 },
+    { player: 'mel', asn: 14593, name: 'MJSC', down: 128.75, isp: 'Starlink', created_at: 1000, hidden: 0 },
+    { player: 'anon', asn: 0, name: 'NOWHERE', down: 10, isp: null, created_at: 5000, hidden: 0 },
+  ]);
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'speed_bests_by_rank'").get());
 });
