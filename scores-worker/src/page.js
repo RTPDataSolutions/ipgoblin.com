@@ -219,15 +219,16 @@ export function renderSpeedPage(b) {
   <p class="kicker"><a href="https://ipgoblin.com/#speedtest">ipgoblin.com</a> / the speed test</p>
   <h1>GOBLIN GRAND PRIX</h1>
   <p class="sub">The hundred fastest connections the goblins have raced, ranked by download. Every
-    result is checked against receipts from the speed server, and nothing is ever reset: a name stays
-    on until a hundred faster testers push it off. Speeds in Mbps, ping in milliseconds.</p>
+    result is checked against receipts from the speed server, and nothing is ever reset: a line stays
+    on until a hundred faster ones push it off. Speeds in Mbps, ping in milliseconds.</p>
   <section class="race" aria-label="The board">${board}
     <p class="cutoff">${speedCutoff(b)}</p>
     <a class="play" href="https://ipgoblin.com/#speedtest">Race the goblins &rarr;</a>
   </section>
   <footer>
-    <p>One line per tester: their fastest run. A name, the speeds, a country and the network are all
-      the goblins keep &mdash; no IP addresses, no accounts, no cookies. The JSON behind this page is
+    <p>One line per tester per network: their fastest run from each provider they race from. A name,
+      the speeds, a country and the network are all the goblins keep &mdash; no IP addresses, no
+      accounts, no cookies. The JSON behind this page is
       at <a href="/v1/speed/leaderboard">/v1/speed/leaderboard</a>.</p>
     <p><a href="/">The arcade high scores</a> &middot;
       <a href="https://github.com/RTPDataSolutions/ipgoblin.com">Source on GitHub</a></p>

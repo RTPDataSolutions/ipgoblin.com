@@ -59,7 +59,8 @@
     .slice(0, NAME_MAX)
     .trim();
 
-  // Not an account: a random id, so your best run is one line on the board.
+  // Not an account: a random id, so your best run on each network is one line
+  // on the board.
   let player = store.get(STORE_PLAYER);
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(player)) {
     player = crypto.randomUUID
@@ -216,7 +217,9 @@
     } else if (run.improved) {
       text = `Carved! ${run.name} is #${yours.rank} in the Goblin Grand Prix.`;
     } else {
-      text = `Carved, but your best is still faster. You stay #${yours.rank}.`;
+      // `yours` is the line for the network this run came from.
+      const where = yours.isp ? ` on ${yours.isp}` : '';
+      text = `Carved, but your best${where} is still faster. It stays #${yours.rank}.`;
     }
     el.result.replaceChildren(text, ' ');
     const link = document.createElement('a');

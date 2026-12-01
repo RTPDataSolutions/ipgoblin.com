@@ -365,9 +365,11 @@ database as the arcade's tables; see [High scores](#high-scores).
 
 When a test finishes, the page offers to carve a name onto the board: a random goblin name the
 first time, the last name used after that. Nothing is posted unless the tester asks. The board
-has **one line per tester**, their fastest download, and a tester is a random id the browser keeps
-in `localStorage`, not an account. Ties go to whoever got there first, so a new result has to
-beat the hundredth place, not match it. It is never reset.
+has **one line per tester per network**: their fastest download from each provider they race
+from, so the same tester can qualify on Starlink and on AT&T. A tester is a random id the browser
+keeps in `localStorage`, not an account, and a network is the ASN Cloudflare reports for the post.
+Each line keeps the name last used on it. Ties go to whoever got there first, so a new result has
+to beat the hundredth place, not match it. It is never reset.
 
 Each line shows the name, download, upload and ping, and the tester's country flag and ISP, which
 Cloudflare supplies when the result is posted. The form says exactly that before anyone posts.
@@ -405,7 +407,9 @@ through. An upload's receipt comes back in its JSON. The format is defined in
   Worker 31 to 218 milliseconds to read), so the server knows when each upload finished but not
   how long it took. The bytes must really have arrived during the test; the timing is the
   browser's.
-- **Ping** cannot be much below the round trip Cloudflare measured.
+- **Ping** cannot be much below the round trip Cloudflare measured, when it reports one. Browsers
+  usually reach the speed server over HTTP/3, and there the Worker has been given no round trip
+  (`clientQuicRtt` was absent in testing), so for most real runs ping is unverified.
 
 The server runs a few MB ahead of the browser, because Cloudflare buffers between them (about
 7 MB in testing). That can only make the download check more lenient, never stricter, and less
@@ -441,13 +445,14 @@ npx wrangler d1 execute ipgoblin-scores --remote --command \
           datetime(created_at / 1000, 'unixepoch') AS at
    FROM speed_runs ORDER BY id DESC LIMIT 20"
 
-# take a tester off the board
+# take a tester off the board, every line of theirs
 npx wrangler d1 execute ipgoblin-scores --remote --command \
   "UPDATE speed_bests SET hidden = 1 WHERE player = '<player id>'"
 ```
 
-Hiding sticks, as on the arcade tables; set `hidden` back to `0` to undo it. Refused results are
-logged with the reason, so `npm run tail` shows them.
+Hiding sticks, as on the arcade tables, and covers networks the tester races from later; set
+`hidden` back to `0` to undo it. Refused results are logged with the reason, so `npm run tail`
+shows them.
 
 The board keeps, per posted result, the name, the speeds, ping and jitter, the country, network
 (ASN and name) and Cloudflare edge, when, the random tester id, and what the receipts allowed. No

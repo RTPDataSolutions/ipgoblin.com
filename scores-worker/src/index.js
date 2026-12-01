@@ -13,7 +13,7 @@
  *
  * Each game has one table, the top ten, and it is never reset: a name stays
  * up until ten better runs push it off. The Grand Prix works the same way with
- * the hundred fastest testers.
+ * the hundred fastest connections: one line per tester per network.
  *
  * Reads are open to anyone. Writes are only accepted from the page that runs
  * the game or the speed test, and have to look real: a score needs a run token
@@ -263,7 +263,7 @@ async function postSpeedResult(request, env, cors) {
     board: 'speed',
     title: SPEED_TITLE,
     posted: { name, down: result.down, up: result.up, ping: result.ping, improved },
-    ...shapeBoard(results[writes.length], POSTED_LIMIT),
+    ...shapeBoard(results[writes.length], POSTED_LIMIT, asn ?? 0),
   }, 200, cors);
 }
 
@@ -286,7 +286,8 @@ Each game has one table: the top ${TABLE_SIZE} players, by their best run. It is
 never reset. A name stays up until ${TABLE_SIZE} better runs push it off.
 
 The Goblin Grand Prix is the same for the speed test: the ${BOARD_SIZE} fastest
-testers by their best download, checked against receipts from the speed server.
+connections by download, one line per tester per network, checked against
+receipts from the speed server.
 
 https://ipgoblin.com/#arcade`;
 
