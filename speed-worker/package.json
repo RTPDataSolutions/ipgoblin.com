@@ -2,11 +2,13 @@
   "name": "ipgoblin-speed",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Cloudflare Worker powering speed.ipgoblin.com, the speed test backend",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "tail": "wrangler tail"
+    "tail": "wrangler tail",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.127.1"

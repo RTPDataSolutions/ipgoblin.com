@@ -118,6 +118,21 @@
 
       <p class="speed-verdict" id="sp-verdict" hidden></p>
 
+      <form class="gp-entry" id="gp-entry" hidden>
+        <label class="gp-entry-title" for="gp-name">Carve your name into the
+          <strong>Goblin Grand Prix</strong>, the board of the fastest goblins</label>
+        <div class="gp-entry-row">
+          <input id="gp-name" class="gp-name" type="text" maxlength="10" autocomplete="nickname"
+                 autocapitalize="characters" spellcheck="false">
+          <button id="gp-post" class="btn" type="submit">Carve it</button>
+          <button id="gp-skip" class="btn btn-ghost" type="button">No thanks</button>
+        </div>
+        <p class="gp-fine">Only if you carve it: this name, your speeds, your country and your ISP go on
+          the board. Nothing else does.</p>
+        <p class="gp-msg" id="gp-msg" role="status" aria-live="polite"></p>
+      </form>
+      <p class="gp-result" id="gp-result" role="status" aria-live="polite" hidden></p>
+
       <div class="card-actions">
         <button id="sp-start" class="btn" type="button">Wake the goblins</button>
         <button id="sp-copy" class="btn btn-ghost" type="button" hidden>Copy results</button>
@@ -131,6 +146,21 @@
       browser-based speed test measures. It is capped at roughly 120&nbsp;MB down and 48&nbsp;MB up
       per run, so mind your data if you are on a metered connection.
     </p>
+
+    <div class="gp" id="gp" hidden>
+      <h3 class="gp-title">The Goblin Grand Prix</h3>
+      <p class="gp-sub">The fastest connections the goblins have raced, ranked by download. Every
+        result is checked against receipts from the speed server before it goes up.</p>
+      <table class="gp-board">
+        <caption class="gp-sr">The ten fastest results on the Goblin Grand Prix</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Goblin</th><th scope="col" class="gp-num">Down</th><th scope="col" class="gp-num">Up</th><th scope="col" class="gp-num">Ping</th></tr></thead>
+        <tbody id="gp-rows"></tbody>
+      </table>
+      <p class="gp-status" id="gp-status"></p>
+      <p class="gp-more">
+        <a href="https://scores.ipgoblin.com/speed" target="_blank" rel="noopener noreferrer">See all 100 &rarr;</a>
+      </p>
+    </div>
   </section>
 
   <section class="arcade-section" id="arcade">
@@ -177,7 +207,8 @@
        <a href="https://ipapi.co" target="_blank" rel="noopener noreferrer">ipapi.co</a> /
        <a href="https://geojs.io" target="_blank" rel="noopener noreferrer">GeoJS</a>.
        Flags by <a href="https://flagcdn.com" target="_blank" rel="noopener noreferrer">flagcdn</a>.</p>
-    <p>Nothing is logged here. The goblins only look, they never write it down.
+    <p>Nothing is logged here. The goblins only look, they never write it down &mdash; unless you
+       carve your name into one of their leaderboards.
        <a href="https://github.com/RTPDataSolutions/ipgoblin.com" target="_blank" rel="noopener noreferrer">Source on GitHub</a>.</p>
     <p class="footer-history">IP Goblin has been telling people their own IP address since
        <strong>2005</strong>. The web moved on. The goblins did not.</p>
@@ -189,6 +220,7 @@
 
 <script src="app.js"></script>
 <script src="speedtest.js"></script>
+<script src="grandprix.js"></script>
 <script src="arcade.js"></script>
 </body>
 </html>

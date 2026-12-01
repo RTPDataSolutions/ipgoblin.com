@@ -7,3 +7,6 @@ workers_dev = false
 [[routes]]
 pattern = "speed.ipgoblin.com"
 custom_domain = true
+
+# RECEIPT_KEY, a secret, signs receipts for the Goblin Grand Prix. ipgoblin-scores
+# must have the same one; see the README.

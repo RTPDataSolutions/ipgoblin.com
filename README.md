@@ -24,7 +24,7 @@
 | `speed-worker/` | Cloudflare Worker behind [speed.ipgoblin.com](https://speed.ipgoblin.com), the speed-test backend |
 | `goblin-hoard/` | Cloudflare Worker behind [hoard.ipgoblin.com](https://hoard.ipgoblin.com), a 16-bit platformer. See [The arcade](#the-arcade). |
 | `ghoul-time/` | Cloudflare Worker behind [ghoultime.ipgoblin.com](https://ghoultime.ipgoblin.com), a BurgerTime-style arcade game |
-| `scores-worker/` | Cloudflare Worker behind [scores.ipgoblin.com](https://scores.ipgoblin.com), the arcade's high score tables. See [High scores](#high-scores). |
+| `scores-worker/` | Cloudflare Worker behind [scores.ipgoblin.com](https://scores.ipgoblin.com): the arcade's high score tables and the speed test's leaderboard. See [High scores](#high-scores) and [The Goblin Grand Prix](#the-goblin-grand-prix). |
 | `scripts/` | Publish and reporting helpers |
 | `.github/workflows/pages.yml` | Pages deploy, currently blocked (see [Deploying](#deploying)) |
 | `speedtest/` | An abandoned 2023 speed-test tool with a Node backend. Superseded by `speed-worker/`; see [The speed test](#the-speed-test). |
@@ -53,10 +53,11 @@ edge and are not billed as Worker invocations.
 
 | File | Purpose |
 | --- | --- |
-| `site/index.html` | The page: banner, goblins, IP card, dossier, speed test, arcade links |
+| `site/index.html` | The page: banner, goblins, IP card, dossier, speed test, Grand Prix, arcade links |
 | `site/styles.css` | Goblin-green theme, responsive layout |
 | `site/app.js` | Client-side IP + geo lookup, flags, taunts, copy buttons |
 | `site/speedtest.js` | The speed test, see [The speed test](#the-speed-test) |
+| `site/grandprix.js` | The speed test leaderboard under the speed test, see [The Goblin Grand Prix](#the-goblin-grand-prix) |
 | `site/arcade.js` | Puts each game's current leader on its arcade card, see [High scores](#high-scores) |
 | `site/CNAME` | Custom domain (`ipgoblin.com`) |
 | `site/assets/` | Goblin GIFs and favicons |
@@ -67,7 +68,8 @@ score tables; see [The arcade](#the-arcade).
 It is fully static — no PHP — so the visitor's IP is resolved in the browser with
 [ipwho.is](https://ipwho.is), falling back to [ipapi.co](https://ipapi.co) and then
 [GeoJS](https://geojs.io). IPv4/IPv6 come from [ipify](https://www.ipify.org) and the country
-flag from [flagcdn](https://flagcdn.com). Nothing is stored server-side.
+flag from [flagcdn](https://flagcdn.com). The lookup stores nothing server-side; the only things
+kept anywhere are what people choose to post to the leaderboards.
 
 The legacy `index.php` / `index2.php` / `index3.php` files are the old PHP versions kept for
 reference; they are not deployed.
@@ -238,6 +240,9 @@ It measures the link between the visitor and **their nearest Cloudflare edge**, 
 every browser-based speed test measures. It is not a measurement of the wider internet. The
 edge that answered is reported as the colo code (`ATL`, `LHR`, and so on).
 
+Results can go on a leaderboard, [The Goblin Grand Prix](#the-goblin-grand-prix), which is why
+the Worker can sign receipts for what it sends and receives.
+
 ### Endpoints
 
 | Endpoint | Method | Purpose |
@@ -246,6 +251,11 @@ edge that answered is reported as the colo code (`ATL`, `LHR`, and so on).
 | `/down?bytes=N` | GET | `N` bytes of incompressible filler. Capped at 26 MiB per request. |
 | `/up` | POST | Reads and discards the body, returns `{"received":N,"colo":"ATL"}`. Rejects over 26 MiB with 413. |
 | `/` | GET | Plain-text usage. |
+
+Add `&test=<id>` (16 to 32 characters of `A-Z a-z 0-9 _ -`) to `/down` or `/up` and the Worker
+signs receipts for that test: inside the download body, and as `"receipt"` in the upload's JSON.
+See [Receipts](#receipts). Without the parameter, or without the `RECEIPT_KEY` secret, the
+responses are exactly as above.
 
 Drive it by hand:
 
@@ -273,6 +283,10 @@ why the block size is exactly that.
 The stream is `pull`-based so a slow client applies backpressure instead of forcing the Worker
 to buffer the whole response.
 
+Receipts cost CPU, so a big download spaces them out: never more than 16 to a response. With
+one every 256 KiB, a 26 MiB download took about twice the CPU of plain filler in production.
+Spaced out, it makes no measurable difference.
+
 Note that the 100,000 requests/day free allowance is **account-wide**, shared with the other
 script Workers. `ipgoblin-speed` is separate so it can be disabled on its own if its bandwidth
 ever becomes a problem, not because it has its own quota.
@@ -291,6 +305,11 @@ Both throughput phases discard a **warm-up window** before measuring, because TC
 makes the first second far slower than the steady state. The warm-up is capped at a fraction
 of the run, so a fast link that hits its byte budget early still leaves a measurable window
 instead of discarding everything.
+
+What is left after the warm-up has to cover at least half the run, or the whole run is averaged
+instead. On a slow uplink every stream finishes its first upload in the same instant, after
+the warm-up, and dividing those bytes by the few milliseconds between them used to report
+hundreds of Mbps.
 
 Each phase is bounded by **both** a time budget and a byte budget, whichever comes first:
 
@@ -317,8 +336,12 @@ occasionally trips an edge rate limit, and that should not discard a usable meas
 cd speed-worker
 npm install
 npm run dev      # http://127.0.0.1:8787
+npm test         # node --test
 npm run deploy
 ```
+
+For receipts in local development, put a `RECEIPT_KEY=...` line in `speed-worker/.dev.vars`
+(gitignored).
 
 `speed-worker/wrangler.toml` declares `speed.ipgoblin.com` as a custom domain, so
 `npx wrangler deploy` creates and maintains the DNS record.
@@ -332,6 +355,118 @@ The client's `ENDPOINT` constant at the top of `site/speedtest.js` points at pro
 `backend/server.js` ran Ookla's `speedtest-net` *on the server*, so every visitor would have
 been shown the server's own bandwidth rather than their own. It also carries ~1,900 committed
 `node_modules` files. `speed-worker/` is a rebuild, not a port.
+
+### The Goblin Grand Prix
+
+The speed test's leaderboard: the hundred fastest testers, ranked by download, at
+[scores.ipgoblin.com/speed](https://scores.ipgoblin.com/speed), with the top ten under the speed
+test on ipgoblin.com (`site/grandprix.js`). It lives in the same `ipgoblin-scores` Worker and D1
+database as the arcade's tables; see [High scores](#high-scores).
+
+When a test finishes, the page offers to carve a name onto the board: a random goblin name the
+first time, the last name used after that. Nothing is posted unless the tester asks. The board
+has **one line per tester**, their fastest download, and a tester is a random id the browser keeps
+in `localStorage`, not an account. Ties go to whoever got there first, so a new result has to
+beat the hundredth place, not match it. It is never reset.
+
+Each line shows the name, download, upload and ping, and the tester's country flag and ISP, which
+Cloudflare supplies when the result is posted. The form says exactly that before anyone posts.
+
+#### Receipts
+
+The test runs in the browser, so a posted result is only a claim. Every request in a test carries
+a random test id, and the speed Worker signs receipts for what it actually did:
+
+    v1.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<sig>
+
+`kind` is `d` or `u`; `req` groups one response's receipts; `t0` is when the request reached the
+Worker, in epoch milliseconds, and `bytes` had been sent (or received) `dt` milliseconds later;
+`rtt` is Cloudflare's measured round trip to the browser; `sig` is an HMAC-SHA256 with the
+`RECEIPT_KEY` secret, which `ipgoblin-speed` and `ipgoblin-scores` share. A download carries its
+receipts inside its own body, in the last 160 bytes of every 256 KiB (further apart in a big
+download, so there are never more than 16) and of the response. Each covers everything sent
+before it, so a download the browser cuts off at the deadline still vouches for what got
+through. An upload's receipt comes back in its JSON. The format is defined in
+`speed-worker/src/receipts.js`.
+
+#### Checking a result
+
+`scores-worker/src/speed.js` decides what goes on the board:
+
+- **Every receipt** must verify, belong to this test, and be under an hour old, and together they
+  must look like one test: 30 seconds end to end, no more than six downloads at once.
+- **Download**, which the board ranks by, is checked hardest. The browser reports how long a
+  stretch of the test it measured, and the claimed speed has to fit inside what the server sent
+  in its busiest stretch of that length, with 25% and 1 Mbps to spare. The stretch has to be at
+  least 45% of the download phase, and the receipts have to account for at least 40% of what the
+  claimed speed would download in the phase's 8 seconds (or of its 120 MB cap, if less).
+- **Upload** is checked more loosely. Cloudflare holds an upload until all of it has arrived
+  before the Worker sees it (in testing, uploads that took the browser 10 to 23 seconds took the
+  Worker 31 to 218 milliseconds to read), so the server knows when each upload finished but not
+  how long it took. The bytes must really have arrived during the test; the timing is the
+  browser's.
+- **Ping** cannot be much below the round trip Cloudflare measured.
+
+The server runs a few MB ahead of the browser, because Cloudflare buffers between them (about
+7 MB in testing). That can only make the download check more lenient, never stricter, and less
+so the longer the test. Four real tests over Starlink claimed 87% to 98% of the download speed
+their receipts allowed. Somebody who reads the code can still stretch a slow line a little, or run the test from
+a fast machine somewhere else. That is what moderation is for.
+
+#### Grand Prix API
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/speed` | GET | The board as a web page. `?format=json` for the data. |
+| `/v1/speed/leaderboard` | GET | The board as JSON. `?limit=1-100` (default 100); `?player=<id>` fills in `yours`, that tester's line, if they are on the board. |
+| `/v1/speed/results` | POST | `{ test, player, name, down, up, ping, jitter, window: { down, up }, receipts }`. Only from `https://ipgoblin.com`. |
+
+A board comes back as `{ board, title, size, top, cutoff, yours }`, where `cutoff` is the
+download speed a result has to beat to get on: the hundredth place's, or 0 while there are empty
+places. Posting a result answers with the same, for the top ten, plus `posted`: what was carved
+and whether it beat the tester's best.
+
+```sh
+curl -s 'https://scores.ipgoblin.com/v1/speed/leaderboard?limit=10' | jq .
+```
+
+#### Moderating the Grand Prix
+
+From `scores-worker/`:
+
+```sh
+# the latest results, with what their receipts allowed
+npx wrangler d1 execute ipgoblin-scores --remote --command \
+  "SELECT id, player, name, down, down_bound, up, up_bound, ping, rtt, isp,
+          datetime(created_at / 1000, 'unixepoch') AS at
+   FROM speed_runs ORDER BY id DESC LIMIT 20"
+
+# take a tester off the board
+npx wrangler d1 execute ipgoblin-scores --remote --command \
+  "UPDATE speed_bests SET hidden = 1 WHERE player = '<player id>'"
+```
+
+Hiding sticks, as on the arcade tables; set `hidden` back to `0` to undo it. Refused results are
+logged with the reason, so `npm run tail` shows them.
+
+The board keeps, per posted result, the name, the speeds, ping and jitter, the country, network
+(ASN and name) and Cloudflare edge, when, the random tester id, and what the receipts allowed. No
+IP addresses, no cookies, no accounts.
+
+#### Deploying the Grand Prix
+
+The two Workers need the same `RECEIPT_KEY`. Set it on both in one go, so it never lands on disk:
+
+```sh
+K="$(openssl rand -hex 32)"
+(cd speed-worker  && printf '%s' "$K" | npx wrangler secret put RECEIPT_KEY)
+(cd scores-worker && printf '%s' "$K" | npx wrangler secret put RECEIPT_KEY)
+unset K
+```
+
+Then deploy `speed-worker`, run `npm run migrate:remote` and deploy `scores-worker`, and publish
+the site. Until the key is set, the speed test works as before and the Grand Prix refuses results
+with a 503.
 
 ## The arcade
 
@@ -381,7 +516,8 @@ the DNS record in the Cloudflare zone, exactly as the other Workers do.
 
 `scores-worker/` is the `ipgoblin-scores` Worker behind
 [scores.ipgoblin.com](https://scores.ipgoblin.com): one high score service for both games, backed by
-a D1 database called `ipgoblin-scores`.
+a D1 database called `ipgoblin-scores`. The speed test's leaderboard lives there too; see
+[The Goblin Grand Prix](#the-goblin-grand-prix).
 
 Every game has **one table: the top ten, never reset.** A name stays on it until better runs push it
 off the bottom, and to get on you have to beat the tenth place's score, not just match it, because

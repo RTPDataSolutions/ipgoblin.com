@@ -416,6 +416,171 @@ body {
   background: linear-gradient(90deg, rgba(255, 198, 60, 0.05), rgba(255, 198, 60, 0.35));
 }
 
+/* ---------- the goblin grand prix ---------- */
+
+.gp-entry {
+  margin: 18px 0 0;
+  padding: 14px;
+  border: 1px dashed var(--slime-dim);
+  border-radius: 10px;
+  background: rgba(125, 255, 60, 0.05);
+}
+
+.gp-entry-title {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--beige);
+}
+
+.gp-entry-title strong { color: var(--gold); letter-spacing: 0.04em; }
+
+.gp-entry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.gp-name {
+  flex: 1 1 12ch;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #060c03;
+  color: var(--slime);
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gp-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.gp-fine {
+  margin: 10px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.gp-msg { margin: 8px 0 0; min-height: 1.2em; font-size: 0.8rem; color: var(--slime); }
+.gp-msg:empty { min-height: 0; margin: 0; }
+.gp-msg.is-error { color: #ffb4b4; }
+
+.gp-result {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--slime);
+  border-radius: 0 8px 8px 0;
+  background: rgba(125, 255, 60, 0.08);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--beige);
+}
+
+.gp-result a { color: var(--slime); }
+
+.gp {
+  margin: 22px auto 0;
+  max-width: 620px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.gp-title {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.gp-sub,
+.gp-status,
+.gp-more {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.gp-status { margin-top: 12px; color: var(--beige); }
+.gp-more a { color: var(--slime); }
+
+.gp-board {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.gp.is-empty .gp-board { display: none; }
+
+.gp-board th {
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.66rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gp-board td {
+  padding: 6px;
+  border-bottom: 1px solid rgba(125, 255, 60, 0.08);
+  vertical-align: top;
+}
+
+.gp-board .gp-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.gp-board td.gp-down { color: var(--gold); font-weight: 700; }
+.gp-rank { width: 2.2em; text-align: right; color: var(--muted); }
+.gp-who { overflow-wrap: anywhere; }
+.gp-name-cell { letter-spacing: 0.06em; color: var(--ink); }
+.gp-board tr.first .gp-name-cell { color: var(--gold); font-weight: 700; }
+
+.gp-isp {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.gp-isp img { vertical-align: -1px; border-radius: 2px; }
+
+.gp-you {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(125, 255, 60, 0.18);
+  color: var(--slime);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gp-board tr.you td { background: rgba(125, 255, 60, 0.07); }
+.gp-gap td { text-align: center; color: var(--muted); }
+
+.gp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* ---------- footer ---------- */
 
 .footer {
