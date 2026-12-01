@@ -13,6 +13,12 @@
  * TCP slow start and congestion-window growth make the first second far slower
  * than the steady state. Both are bounded by a time budget and a byte budget so
  * a gigabit link cannot pull a gigabyte.
+ *
+ * Every test carries a random id, and the speed server signs receipts for what
+ * it sent and received under that id. A finished test is announced to the page
+ * as a `goblin:speedtest` event with the receipts attached, which is what lets
+ * the Goblin Grand Prix (grandprix.js) check a result before it goes on the
+ * board.
  */
 (function () {
   "use strict";
@@ -40,10 +46,25 @@
   var WARMUP_FRACTION = 0.4;
   var GROW_BELOW_MS = 1200;
 
+  // The steady-state window must cover at least this much of the run. Shorter
+  // means the samples were few and bunched together, as when every stream on
+  // a slow link finishes its first chunk in the same instant, and dividing by
+  // a few milliseconds would turn a trickle into gigabits.
+  var MIN_WINDOW_FRACTION = 0.5;
+
+  // Where a test download keeps its receipts: the last SLOT bytes of every
+  // segment, and of the whole response. A segment is SEG bytes, or a multiple
+  // of it in a big response, so there are at most MAX_SLOTS. Must match
+  // speed-worker/src/receipts.js.
+  var SEG = 262144;
+  var SLOT = 160;
+  var MAX_SLOTS = 16;
+
   var el = {};
   var running = false;
   var results = null;
   var payload = null;
+  var testId = null;
 
   function $(id) { return document.getElementById(id); }
   function noop() {}
@@ -91,6 +112,49 @@
     return payload;
   }
 
+  /* ---------- receipts ---------- */
+
+  function randomId() {
+    var bytes = crypto.getRandomValues(new Uint8Array(16));
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function nextSlotEnd(end, total) {
+    var seg = SEG * Math.max(1, Math.ceil(total / (SEG * MAX_SLOTS)));
+    return end + seg + SLOT <= total ? end + seg : total;
+  }
+
+  /**
+   * Picks the receipts out of a test download. Feed it every chunk in order;
+   * `latest` is the newest complete receipt, which covers everything before
+   * it, so a download cut off at the deadline still vouches for what arrived.
+   */
+  function slotReader(total) {
+    var end = total >= SLOT ? nextSlotEnd(0, total) : null;
+    var slot = new Uint8Array(SLOT);
+    var offset = 0;
+    var reader = { latest: null };
+
+    reader.feed = function (chunk) {
+      var from = offset;
+      var to = offset + chunk.byteLength;
+      offset = to;
+      while (end !== null && to > end - SLOT) {
+        var start = end - SLOT;
+        var a = Math.max(from, start);
+        var b = Math.min(to, end);
+        if (b > a) slot.set(chunk.subarray(a - from, b - from), a - start);
+        if (to < end) break;
+        var text = String.fromCharCode.apply(null, slot).replace(/ +$/, "");
+        if (text.indexOf("v1.") === 0) reader.latest = text;
+        end = end === total ? null : nextSlotEnd(end, total);
+      }
+    };
+    return reader;
+  }
+
   /* ---------- measurement ---------- */
 
   function newRun(budget) {
@@ -98,7 +162,7 @@
     // been promised to the wire including requests still in flight. The budget
     // is enforced against `committed`, because several parallel streams would
     // otherwise all read a stale `bytes` and each launch one more chunk.
-    return { bytes: 0, committed: 0, samples: [], budget: budget, started: 0 };
+    return { bytes: 0, committed: 0, samples: [], budget: budget, started: 0, receipts: [] };
   }
 
   function sample(run) {
@@ -106,14 +170,16 @@
   }
 
   /**
-   * Steady-state throughput in Mbps, ignoring the warm-up window.
+   * Steady-state throughput in Mbps, ignoring the warm-up window, and how many
+   * seconds that was measured over.
    *
-   * Falls back to the whole window when the test was too short to have a
-   * steady state at all, which is what happens on very slow links.
+   * Falls back to the whole run when the test was too short to have a steady
+   * state at all, which is what happens on very slow links, or when what is
+   * left after the warm-up is too thin a slice of the run to trust.
    */
-  function mbps(run) {
+  function measure(run) {
     var s = run.samples;
-    if (s.length < 2) return 0;
+    if (s.length < 2) return { mbps: 0, seconds: 0 };
 
     var end = s[s.length - 1];
     var warmup = Math.min(WARMUP_MS, (end[0] - run.started) * WARMUP_FRACTION);
@@ -124,17 +190,19 @@
     }
 
     var ms, bytes;
+    var runMs = end[0] - run.started;
 
-    if (base && end[0] > base[0] && end[1] > base[1]) {
+    if (base && end[0] > base[0] && end[1] > base[1] &&
+        end[0] - base[0] >= runMs * MIN_WINDOW_FRACTION) {
       ms = end[0] - base[0];
       bytes = end[1] - base[1];
     } else {
-      ms = end[0] - run.started;
+      ms = runMs;
       bytes = end[1];
     }
 
-    if (ms <= 0 || bytes <= 0) return 0;
-    return (bytes * 8) / (ms * 1000);
+    if (ms <= 0 || bytes <= 0) return { mbps: 0, seconds: 0 };
+    return { mbps: (bytes * 8) / (ms * 1000), seconds: ms / 1000 };
   }
 
   /** Throughput over roughly the last second, for the live readout. */
@@ -194,23 +262,31 @@
     function next() {
       if (done()) return Promise.resolve();
       var started = now();
-      var url = ENDPOINT + "/down?bytes=" + size + "&t=" + Math.random();
+      var url = ENDPOINT + "/down?bytes=" + size + "&test=" + testId + "&t=" + Math.random();
 
       return fetch(url, { cache: "no-store", mode: "cors", signal: ctl.signal })
         .then(function (res) {
           if (!res.ok || !res.body) throw new Error("download failed: " + res.status);
           var reader = res.body.getReader();
+          var slots = slotReader(Number(res.headers.get("content-length")) || size);
+
+          // Whatever happens to the stream, its newest receipt still counts,
+          // because the bytes it vouches for were counted too.
+          function keep() {
+            if (slots.latest) run.receipts.push(slots.latest);
+          }
 
           function pump() {
             return reader.read().then(function (chunk) {
               if (chunk.done) return null;
               run.bytes += chunk.value.byteLength;
+              slots.feed(chunk.value);
               sample(run);
               if (done()) return reader.cancel().then(noop, noop);
               return pump();
             });
           }
-          return pump();
+          return pump().then(keep, function (err) { keep(); throw err; });
         })
         .then(function () {
           // Ramp up while each chunk is finishing quickly, so a fast link gets
@@ -251,7 +327,7 @@
       // one more.
       run.committed += size;
 
-      return fetch(ENDPOINT + "/up?t=" + Math.random(), {
+      return fetch(ENDPOINT + "/up?test=" + testId + "&t=" + Math.random(), {
         method: "POST",
         body: body,
         cache: "no-store",
@@ -263,9 +339,10 @@
           if (!res.ok) throw new Error("upload failed: " + res.status);
           return res.json();
         })
-        .then(function () {
+        .then(function (data) {
           // The response only comes back once the worker has drained the whole
           // body, so the round trip bounds the time the bytes took to arrive.
+          if (data && typeof data.receipt === "string") run.receipts.push(data.receipt);
           run.bytes += size;
           sample(run);
           if (now() - started < GROW_BELOW_MS && size < UP_MAX) {
@@ -415,6 +492,23 @@
     setPhase("The goblins tripped over each other.");
   }
 
+  /** Tells the page a test finished, with what the Grand Prix needs to check it. */
+  function announce(r, receipts) {
+    if (typeof window.CustomEvent !== "function") return;
+    document.dispatchEvent(new CustomEvent("goblin:speedtest", {
+      detail: {
+        test: testId,
+        down: r.down,
+        up: r.up,
+        ping: r.ping,
+        jitter: r.jitter,
+        colo: r.colo,
+        window: { down: r.downWindow, up: r.upWindow },
+        receipts: receipts
+      }
+    }));
+  }
+
   function start() {
     if (running) return;
     running = true;
@@ -425,6 +519,11 @@
     el.card.classList.add("is-running");
 
     var collected = {};
+    var receipts = [];
+    testId = randomId();
+    if (typeof window.CustomEvent === "function") {
+      document.dispatchEvent(new CustomEvent("goblin:speedtest-start"));
+    }
 
     setPhase("Waking the goblins…");
 
@@ -440,7 +539,10 @@
         return phase("Hauling loot down…", downloadStream, DOWN_BUDGET, DOWN_MS);
       })
       .then(function (run) {
-        collected.down = mbps(run);
+        var m = measure(run);
+        collected.down = m.mbps;
+        collected.downWindow = m.seconds;
+        receipts = receipts.concat(run.receipts);
         setStat(el.down, fmt(collected.down));
         el.card.classList.remove("is-down");
         el.card.classList.add("is-up");
@@ -448,7 +550,10 @@
         return phase("Dragging loot back up…", uploadStream, UP_BUDGET, UP_MS);
       })
       .then(function (run) {
-        collected.up = mbps(run);
+        var m = measure(run);
+        collected.up = m.mbps;
+        collected.upWindow = m.seconds;
+        receipts = receipts.concat(run.receipts);
         setStat(el.up, fmt(collected.up));
         results = collected;
 
@@ -458,6 +563,7 @@
         setPhase("Done. Edge: " + (collected.colo || "unknown") + ".");
         setLive(collected.down);
         setProgress(1);
+        announce(collected, receipts);
       })
       .catch(function (err) {
         fail(err && err.message ? err.message : "The speed test failed.");

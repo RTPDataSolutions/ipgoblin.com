@@ -1,7 +1,7 @@
 /**
  * IP Goblin speed test backend — speed.ipgoblin.com
  *
- * Three endpoints, no state, no credentials:
+ * Three endpoints, no state:
  *
  *   GET  /ping            204, empty. Latency and jitter come from round trips.
  *   GET  /down?bytes=N    N bytes of incompressible filler.
@@ -12,15 +12,23 @@
  * not a measure of the wider internet, and the /colo value says which edge
  * answered.
  *
+ * Adding `?test=<id>` to /down or /up makes the Worker sign receipts for what it
+ * really sent and received, which is how the Goblin Grand Prix leaderboard
+ * tells a real result from a typed-in one. See receipts.js. Without the
+ * RECEIPT_KEY secret, or without the parameter, the responses are unchanged.
+ *
  * Two limits shape the implementation:
  *
  *   * 10ms CPU per request on the free plan. The response body is therefore
  *     never generated per request. A fixed pool of random blocks is built once
  *     per isolate and streamed out repeatedly, so serving 100MB costs about the
- *     same CPU as serving 100KB.
+ *     same CPU as serving 100KB. Receipts cost one HMAC each, and there are
+ *     at most MAX_SLOTS of them in a response.
  *   * Bandwidth is not metered but is not unlimited either. MAX_CHUNK caps a
  *     single response; the client caps the whole test.
  */
+
+import { SLOT, TEST_RE, nextSlotEnd, receiptsFor, slotBytes } from './receipts.js';
 
 const BLOCK = 65536; // crypto.getRandomValues refuses anything larger
 const POOL = 16; // 1 MB of distinct random data, cycled
@@ -31,6 +39,8 @@ const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
   'access-control-allow-headers': 'content-type',
+  // Without this a browser on another origin cannot read the edge from /ping.
+  'access-control-expose-headers': 'x-goblin-colo',
   'access-control-max-age': '86400',
   'timing-allow-origin': '*',
 };
@@ -45,6 +55,9 @@ const USAGE = `IP Goblin speed test backend
   GET  /ping          204 No Content, for latency and jitter
   GET  /down?bytes=N  N bytes of random filler (max ${MAX_CHUNK})
   POST /up            reads and discards the body, returns the byte count
+
+Add &test=<id> to /down or /up for signed receipts, which the Goblin Grand
+Prix leaderboard uses to check a result was really measured here.
 
 Measures your link to the nearest Cloudflare edge. Run it from the goblins at
 https://ipgoblin.com, or drive it yourself:
@@ -73,10 +86,16 @@ function blocks() {
   return pool;
 }
 
-function filler(bytes) {
+/**
+ * `bytes` of filler. With `sign`, the last SLOT bytes of every segment, and of
+ * the whole body, are a signed receipt instead of filler (see receipts.js).
+ */
+function filler(bytes, sign = null) {
   const src = blocks();
   let sent = 0;
   let i = 0;
+  // Where the next receipt slot ends; never reached without `sign`.
+  let slotEnd = sign && bytes >= SLOT ? nextSlotEnd(0, bytes) : Infinity;
 
   return new ReadableStream({
     // Pull rather than push, so a slow client applies backpressure instead of
@@ -84,14 +103,26 @@ function filler(bytes) {
     pull(controller) {
       if (sent >= bytes) {
         controller.close();
-        return;
+        return undefined;
       }
+
+      const slotStart = slotEnd - SLOT;
+      if (sent === slotStart) {
+        // Only a receipt has to wait (for its HMAC); filler never does.
+        return sign(slotEnd).then((receipt) => {
+          controller.enqueue(slotBytes(receipt));
+          sent = slotEnd;
+          slotEnd = slotEnd >= bytes ? Infinity : nextSlotEnd(slotEnd, bytes);
+        });
+      }
+
       const block = src[i++ % POOL];
-      const left = bytes - sent;
-      // Copy only on the final short block; full blocks are enqueued by
-      // reference, which is what keeps this inside the CPU budget.
-      controller.enqueue(left >= BLOCK ? block : block.slice(0, left));
+      const left = Math.min(bytes, slotStart) - sent;
+      // Blocks are enqueued by reference, never copied, which is what keeps
+      // this inside the CPU budget. A short run is a view onto one.
+      controller.enqueue(left >= BLOCK ? block : block.subarray(0, left));
       sent += Math.min(BLOCK, left);
+      return undefined;
     },
   });
 }
@@ -106,8 +137,14 @@ function headers(extra) {
   return { ...CORS, ...NO_STORE, ...extra };
 }
 
+/** The test id to sign receipts for, or null when this request gets none. */
+function testOf(url, env) {
+  const test = url.searchParams.get('test');
+  return env.RECEIPT_KEY && test && TEST_RE.test(test) ? test : null;
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env = {}) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -127,7 +164,9 @@ export default {
         return new Response('Use GET.\n', { status: 405, headers: headers({ allow: 'GET, HEAD' }) });
       }
       const bytes = clamp(url.searchParams.get('bytes'), 0, MAX_CHUNK, 1048576);
-      return new Response(request.method === 'HEAD' ? null : filler(bytes), {
+      const test = testOf(url, env);
+      const sign = test ? receiptsFor(env.RECEIPT_KEY, request, test, 'd') : null;
+      return new Response(request.method === 'HEAD' ? null : filler(bytes, sign), {
         headers: headers({
           'content-type': 'application/octet-stream',
           'content-length': String(bytes),
@@ -139,6 +178,9 @@ export default {
       if (request.method !== 'POST') {
         return new Response('Use POST.\n', { status: 405, headers: headers({ allow: 'POST' }) });
       }
+
+      const test = testOf(url, env);
+      const sign = test ? receiptsFor(env.RECEIPT_KEY, request, test, 'u') : null;
 
       let received = 0;
       if (request.body) {
@@ -162,7 +204,9 @@ export default {
         });
       }
 
-      return new Response(JSON.stringify({ received, colo: request.cf?.colo ?? null }), {
+      const body = { received, colo: request.cf?.colo ?? null };
+      if (sign) body.receipt = await sign(received);
+      return new Response(JSON.stringify(body), {
         headers: headers({ 'content-type': 'application/json; charset=utf-8' }),
       });
     }

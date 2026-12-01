@@ -49,3 +49,6 @@ namespace_id = "4203"
 
 # RUN_KEY, which signs run tokens, is a secret:
 #   openssl rand -hex 32 | npx wrangler secret put RUN_KEY
+
+# RECEIPT_KEY checks the speed test's receipts for the Goblin Grand Prix. It is
+# also a secret, and ipgoblin-speed must have the same one; see the README.

@@ -59,18 +59,7 @@ function card(game, t) {
   </section>`;
 }
 
-export function renderPage(tables) {
-  const cards = Object.entries(tables).map(([game, t]) => card(game, t)).join('');
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>High scores &mdash; the goblin arcade</title>
-<meta name="description" content="The top ten runs in GOBLIN HOARD and GHOUL TIME, the goblin arcade at ipgoblin.com.">
-<meta name="theme-color" content="#0d1408">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230d1408'/%3E%3Cpath d='M3 5h10v6H3z' fill='%238ede4f'/%3E%3Cpath d='M5 7h2v2H5zm4 0h2v2H9z' fill='%23d8382f'/%3E%3C/svg%3E">
-<style>
+const CSS = `
   :root { --bg:#0d1408; --panel:rgba(16,28,10,.92); --slime:#7dff3c; --gold:#ffc63c; --ink:#e7ffd8; --muted:#9bbd83; --border:rgba(125,255,60,.28); }
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; padding:40px 16px 56px; color:var(--ink);
@@ -106,24 +95,143 @@ export function renderPage(tables) {
   .cutoff + .play { margin-top:18px; }
   .play:hover, .play:focus-visible { background:var(--slime); color:#0d1408; outline:none; }
   footer { margin-top:32px; font-size:.78rem; line-height:1.7; color:var(--muted); }
+  .also { margin:22px 0 0; font-size:.85rem; color:var(--muted); }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-</style>
+`;
+
+/** A whole page: the arcade's look, with `css` added and `main` inside. */
+function shell({ title, description, css = '', main }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<meta name="theme-color" content="#0d1408">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230d1408'/%3E%3Cpath d='M3 5h10v6H3z' fill='%238ede4f'/%3E%3Cpath d='M5 7h2v2H5zm4 0h2v2H9z' fill='%23d8382f'/%3E%3C/svg%3E">
+<style>
+${CSS}${css}</style>
 </head>
 <body>
-<main class="wrap">
+<main class="wrap">${main}</main>
+</body>
+</html>
+`;
+}
+
+export function renderPage(tables) {
+  const cards = Object.entries(tables).map(([game, t]) => card(game, t)).join('');
+  return shell({
+    title: 'High scores &mdash; the goblin arcade',
+    description: 'The top ten runs in GOBLIN HOARD and GHOUL TIME, the goblin arcade at ipgoblin.com.',
+    main: `
   <p class="kicker"><a href="https://ipgoblin.com/#arcade">ipgoblin.com</a> / the goblin arcade</p>
   <h1>HIGH SCORES</h1>
   <p class="sub">The top ten in each game. Nothing is ever reset: a name stays on the table until ten
     better runs push it off.</p>
   <div class="games">${cards}
   </div>
+  <p class="also">Faster than a goblin? <a href="/speed">The Goblin Grand Prix</a> ranks the hundred
+    fastest speed tests.</p>
   <footer>
     <p>One line per player: your best run. Names and scores are all the goblins keep &mdash;
       no accounts, no cookies. The JSON behind this page is at <a href="/v1/boards?limit=10">/v1/boards</a>.</p>
     <p><a href="https://github.com/RTPDataSolutions/ipgoblin.com">Source on GitHub</a></p>
   </footer>
-</main>
-</body>
-</html>
+`,
+  });
+}
+
+/* ------------------------------------------------------- the grand prix */
+
+const SPEED_CSS = `
+  .race { display:flex; flex-direction:column; padding:20px; border:1px solid var(--border); border-radius:14px; background:var(--panel); }
+  .gp .who { word-break:break-word; }
+  .gp .name { letter-spacing:.06em; }
+  .gp .isp { display:block; margin-top:2px; font-size:.72rem; color:var(--muted); letter-spacing:0; }
+  .gp .flag { margin-right:4px; }
+  .gp .mbps, .gp th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .gp td.down { color:var(--gold); font-weight:700; }
+  .gp td.up, .gp td.ping { color:var(--muted); font-size:.82rem; }
+  .gp tr.first .name { color:var(--gold); font-weight:700; }
+  @media (max-width:520px) {
+    .race { padding:14px 10px; }
+    .gp { font-size:.82rem; }
+    .gp td, .gp th { padding-left:4px; padding-right:4px; }
+  }
 `;
+
+/** Speeds as the speed test shows them. */
+function mbps(v) {
+  const n = Number(v);
+  if (n >= 100) return String(Math.round(n));
+  return n >= 10 ? n.toFixed(1) : n.toFixed(2);
+}
+
+function ms(v) {
+  const n = Number(v);
+  return n >= 100 ? String(Math.round(n)) : n.toFixed(1);
+}
+
+/** Regional indicator letters, which most systems draw as a flag. */
+function flag(country) {
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return '';
+  const emoji = String.fromCodePoint(...[...country].map((c) => 0x1f1a5 + c.charCodeAt(0)));
+  return `<span class="flag" role="img" aria-label="${esc(country)}">${emoji}</span>`;
+}
+
+function speedRows(top) {
+  return top.map((e) => `
+      <tr${e.rank === 1 ? ' class="first"' : ''}>
+        <td class="rank">${e.rank === 1 ? '&#128081;' : e.rank}</td>
+        <td class="who"><span class="name">${esc(e.name)}</span>${e.country || e.isp
+          ? `<span class="isp">${flag(e.country)}${esc(e.isp || e.country)}</span>` : ''}</td>
+        <td class="mbps down">${mbps(e.down)}</td>
+        <td class="mbps up">${mbps(e.up)}</td>
+        <td class="mbps ping">${ms(e.ping)}</td>
+      </tr>`).join('');
+}
+
+function speedCutoff(b) {
+  const open = b.size - b.top.length;
+  if (b.cutoff > 0) return `To get on, beat <strong>${mbps(b.cutoff)} Mbps</strong> down.`;
+  if (open === b.size) return 'Any verified result gets on.';
+  return `${open} ${open === 1 ? 'place' : 'places'} left, so any verified result gets on.`;
+}
+
+export function renderSpeedPage(b) {
+  const board = b.top.length
+    ? `
+    <table class="board gp">
+      <caption class="sr">The Goblin Grand Prix: the fastest speed tests</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">Goblin</th><th scope="col" class="num">Down</th><th scope="col" class="num">Up</th><th scope="col" class="num">Ping</th></tr></thead>
+      <tbody>${speedRows(b.top)}
+      </tbody>
+    </table>`
+    : '<p class="empty">Nobody yet. The fastest goblin in the land is whoever runs the test first.</p>';
+
+  return shell({
+    title: 'The Goblin Grand Prix &mdash; the fastest speed tests at ipgoblin.com',
+    description: 'The hundred fastest connections the goblins have raced at ipgoblin.com, ranked by download speed.',
+    css: SPEED_CSS,
+    main: `
+  <p class="kicker"><a href="https://ipgoblin.com/#speedtest">ipgoblin.com</a> / the speed test</p>
+  <h1>GOBLIN GRAND PRIX</h1>
+  <p class="sub">The hundred fastest connections the goblins have raced, ranked by download. Every
+    result is checked against receipts from the speed server, and nothing is ever reset: a name stays
+    on until a hundred faster testers push it off. Speeds in Mbps, ping in milliseconds.</p>
+  <section class="race" aria-label="The board">${board}
+    <p class="cutoff">${speedCutoff(b)}</p>
+    <a class="play" href="https://ipgoblin.com/#speedtest">Race the goblins &rarr;</a>
+  </section>
+  <footer>
+    <p>One line per tester: their fastest run. A name, the speeds, a country and the network are all
+      the goblins keep &mdash; no IP addresses, no accounts, no cookies. The JSON behind this page is
+      at <a href="/v1/speed/leaderboard">/v1/speed/leaderboard</a>.</p>
+    <p><a href="/">The arcade high scores</a> &middot;
+      <a href="https://github.com/RTPDataSolutions/ipgoblin.com">Source on GitHub</a></p>
+  </footer>
+`,
+  });
 }
