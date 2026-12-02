@@ -27,7 +27,7 @@ import { issueRun, checkRun } from './runs.js';
 import { tableStatement, submitStatements, shapeTable, TABLE_SIZE } from './boards.js';
 import { readResult, checkResult, ispName, MAX_RECEIPTS } from './speed.js';
 import {
-  boardStatement, submitStatements as speedStatements, shapeBoard, BOARD_SIZE,
+  boardStatement, submitStatements as speedStatements, shapeBoard, knownIsp, BOARD_SIZE,
 } from './speedboard.js';
 import { renderPage, renderSpeedPage } from './page.js';
 
@@ -237,16 +237,32 @@ async function postSpeedResult(request, env, cors) {
     return fail(SPEED_REFUSALS[check.error], 422, cors);
   }
 
-  // Where the tester is, as Cloudflare sees the request that posts the result.
+  // The line a result goes on is the network the test ran over, as the speed
+  // server saw it. That is the network it is posted from, unless the tester
+  // switched in between. Older receipts do not say, and then it is the post's.
   const cf = request.cf || {};
-  const asn = Number.isInteger(cf.asn) ? cf.asn : null;
+  const postAsn = Number.isInteger(cf.asn) ? cf.asn : null;
+  const postCountry = typeof cf.country === 'string' && /^[A-Z][A-Z0-9]$/.test(cf.country) ? cf.country : null;
+  const asn = check.asn ?? postAsn;
+  let isp;
+  if (asn === postAsn) {
+    isp = ispName(asn, cf.asOrganization);
+  } else {
+    // Cloudflare only names the network the result was posted from.
+    isp = ispName(asn, null) ?? await knownIsp(env.DB, asn) ?? `AS${asn}`;
+    console.log(JSON.stringify({ note: 'speed result posted from another network', test_asn: asn, post_asn: postAsn }));
+  }
+  if (check.networks > 1) {
+    console.log(JSON.stringify({ note: 'speed test used more than one network', networks: check.networks, asn }));
+  }
+
   const writes = speedStatements(env.DB, {
     test: result.test, player, name, now,
     down: result.down, up: result.up, ping: result.ping, jitter: result.jitter,
     downBound: check.downBound, upBound: check.upBound, rtt: check.rtt, colo: check.colo,
-    country: typeof cf.country === 'string' && /^[A-Z][A-Z0-9]$/.test(cf.country) ? cf.country : null,
+    country: check.country ?? (asn === postAsn ? postCountry : null),
     asn,
-    isp: ispName(asn, cf.asOrganization),
+    isp,
   });
   let results;
   try {
@@ -262,7 +278,7 @@ async function postSpeedResult(request, env, cors) {
   return json({
     board: 'speed',
     title: SPEED_TITLE,
-    posted: { name, down: result.down, up: result.up, ping: result.ping, improved },
+    posted: { name, down: result.down, up: result.up, ping: result.ping, improved, isp },
     ...shapeBoard(results[writes.length], POSTED_LIMIT, asn ?? 0),
   }, 200, cors);
 }

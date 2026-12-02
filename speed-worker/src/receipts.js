@@ -10,7 +10,7 @@
  * A receipt is one line of ASCII, signed with RECEIPT_KEY, a secret shared
  * with the ipgoblin-scores Worker:
  *
- *   v1.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<sig>
+ *   v2.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<asn>.<cc>.<sig>
  *
  *   kind   d for a download, u for an upload
  *   test   the id the browser picked for this test
@@ -20,7 +20,13 @@
  *   dt     milliseconds from t0 until `bytes` was reached
  *   rtt    Cloudflare's smoothed round trip to the client in ms, 0 if unknown
  *   colo   the Cloudflare edge that served the request
+ *   asn    the network the request came from, by Cloudflare's number, 0 if unknown
+ *   cc     the country Cloudflare places the request in, - if unknown
  *   sig    HMAC-SHA256 of everything before it: first 16 bytes, base64url
+ *
+ * The network is in the receipt so that a result goes on the Grand Prix line
+ * for the network it was measured on, even if it is posted from another.
+ * Version 1 receipts had no network; scores.ipgoblin.com still reads them.
  *
  * Downloads carry their receipts inside the body, in fixed slots: the last
  * SLOT bytes of every segment, and the last SLOT bytes of the response. Each
@@ -89,8 +95,19 @@ export function coloOf(request) {
   return typeof colo === 'string' && /^[A-Z]{3,4}$/.test(colo) ? colo : '-';
 }
 
-export async function signReceipt(secret, { kind, test, req, bytes, t0, dt, rtt, colo }) {
-  const body = `v1.${kind}.${test}.${req}.${bytes}.${t0}.${dt}.${rtt}.${colo}`;
+/** The client's network, as Cloudflare numbers it, or 0. */
+export function asnOf(request) {
+  const asn = request.cf?.asn;
+  return Number.isInteger(asn) && asn > 0 && asn <= 0xffffffff ? asn : 0;
+}
+
+export function countryOf(request) {
+  const cc = request.cf?.country;
+  return typeof cc === 'string' && /^[A-Z][A-Z0-9]$/.test(cc) ? cc : '-';
+}
+
+export async function signReceipt(secret, { kind, test, req, bytes, t0, dt, rtt, colo, asn = 0, cc = '-' }) {
+  const body = `v2.${kind}.${test}.${req}.${bytes}.${t0}.${dt}.${rtt}.${colo}.${asn}.${cc}`;
   const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(`speed-receipt|${body}`));
   return `${body}.${b64url(new Uint8Array(sig, 0, 16))}`;
 }
@@ -115,6 +132,8 @@ export function receiptsFor(secret, request, test, kind) {
     t0,
     rtt: clientRtt(request),
     colo: coloOf(request),
+    asn: asnOf(request),
+    cc: countryOf(request),
   };
   // Workers only move the clock forward on I/O, so Date.now() here is the time
   // of the last chunk read or written, which is exactly the moment we want.

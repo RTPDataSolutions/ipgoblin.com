@@ -2,9 +2,11 @@ import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 
 import worker from '../src/index.js';
 import { fakeD1 } from './d1.js';
+import { openReceipt } from '../src/receipts.js';
 import speedWorker from '../../speed-worker/src/index.js';
 import { signReceipt, b64url, nextSlotEnd, SLOT } from '../../speed-worker/src/receipts.js';
 
@@ -29,8 +31,16 @@ const playerId = (n = ++serial) => `tester-${String(n).padStart(6, '0')}-xxxxxxx
 const newTest = () => b64url(crypto.getRandomValues(new Uint8Array(16)));
 const reqId = () => b64url(crypto.getRandomValues(new Uint8Array(9)));
 
-const sign = (kind, testId, bytes, t0, dt, rtt = 30) =>
-  signReceipt(KEY, { kind, test: testId, req: reqId(), bytes, t0: Math.round(t0), dt: Math.round(dt), rtt, colo: 'DFW' });
+const sign = (kind, testId, bytes, t0, dt, rtt = 30, asn = 14593, cc = 'US') =>
+  signReceipt(KEY, {
+    kind, test: testId, req: reqId(), bytes, t0: Math.round(t0), dt: Math.round(dt), rtt, colo: 'DFW', asn, cc,
+  });
+
+/** A version 1 receipt, as the speed worker signed them before it stamped the network in. */
+function signV1(kind, testId, bytes, t0, dt, rtt = 30) {
+  const body = `v1.${kind}.${testId}.${reqId()}.${bytes}.${Math.round(t0)}.${Math.round(dt)}.${rtt}.DFW`;
+  return `${body}.${createHmac('sha256', KEY).update(`speed-receipt|${body}`).digest().subarray(0, 16).toString('base64url')}`;
+}
 
 /** The receipt slot ends in a `total`-byte download, as the speed worker lays them out. */
 function slotEnds(total) {
@@ -63,10 +73,19 @@ const round2 = (v) => Math.round(v * 100) / 100;
  * Mbps; the result reports what the browser would measure on it, which is
  * lower on very fast links because each stream idles a round trip between
  * requests. Returns what the browser would post.
+ *
+ * `asn` is the network the speed server sees the test on, or one per download
+ * stream; `v1` signs receipts the way the speed server did before it stamped
+ * the network in.
  */
-async function simulate({ down = 200, up = 20, rtt = 30, testId = newTest(), start = clock - 20_000 } = {}) {
+async function simulate({
+  down = 200, up = 20, rtt = 30, testId = newTest(), start = clock - 20_000, asn = 14593, v1 = false,
+} = {}) {
   const receipts = [];
   const perMs = (mbps) => (mbps * 125) / 4; // bytes per ms, per stream
+  const asnOf = (stream) => (Array.isArray(asn) ? asn[stream] : asn);
+  const signed = (kind, bytes, t0, dt, stream) =>
+    (v1 ? signV1(kind, testId, bytes, t0, dt, rtt) : sign(kind, testId, bytes, t0, dt, rtt, asnOf(stream)));
 
   // Download. Each response leaves receipts in slots; the browser keeps the
   // newest it read, so one cut off at the deadline counts to its last slot.
@@ -82,7 +101,7 @@ async function simulate({ down = 200, up = 20, rtt = 30, testId = newTest(), sta
       const got = finished ? size : (downEnd - t) * perMs(down);
       received.push({ start: t, end: t + got / perMs(down), bytes: got });
       const vouched = finished ? size : vouchedAfter(got, size);
-      if (vouched > 0) receipts.push(await sign('d', testId, vouched, t, vouched / perMs(down), rtt));
+      if (vouched > 0) receipts.push(await signed('d', vouched, t, vouched / perMs(down), s));
       budget -= got;
       if (ms < 1200 && size < 26 * MiB) size = Math.min(size * 2, 26 * MiB);
       t += ms + rtt;
@@ -107,7 +126,7 @@ async function simulate({ down = 200, up = 20, rtt = 30, testId = newTest(), sta
       while (t < upEnd && budget > 0) {
         const ms = size / perMs(up);
         if (t + ms > upEnd + 3000) break;
-        receipts.push(await sign('u', testId, size, t + ms, 2, rtt));
+        receipts.push(await signed('u', size, t + ms, 2, 0));
         finished.push({ at: t + ms, bytes: size });
         budget -= size;
         if (ms < 1200 && size < 8 * MiB) size = Math.min(size * 2, 8 * MiB);
@@ -149,6 +168,8 @@ const call = (path, init, cf) => worker.fetch(request(path, init, cf), env);
 
 const STARLINK = { country: 'US', asn: 14593, asOrganization: 'Space Exploration Technologies Corporation' };
 const ATT = { country: 'US', asn: 7018, asOrganization: 'AT&T Enterprises, LLC' };
+const STARLINK_ASN = STARLINK.asn;
+const ATT_ASN = ATT.asn;
 
 async function post(result, { player = playerId(), name = 'SPEEDY', origin = SITE, cf = STARLINK } = {}) {
   const headers = { 'content-type': 'application/json' };
@@ -173,7 +194,9 @@ test('an honest result goes on the board, once, with where it came from', async 
 
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.headers.get('access-control-allow-origin'), SITE);
-  assert.deepEqual(r.body.posted, { name: 'ZOE!', down: result.down, up: result.up, ping: 34, improved: true });
+  assert.deepEqual(r.body.posted, {
+    name: 'ZOE!', down: result.down, up: result.up, ping: 34, improved: true, isp: 'Starlink',
+  });
   assert.equal(r.body.size, 100);
   assert.equal(r.body.cutoff, 0);
   assert.deepEqual(r.body.yours, {
@@ -223,7 +246,8 @@ test('a result needs receipts that are real, for this test, and recent', async (
   const result = await simulate();
 
   const forged = structuredClone(result);
-  forged.receipts[0] = forged.receipts[0].replace(/^(v1\.d\.[^.]+\.[^.]+\.)(\d+)/, (m, head, bytes) => head + (Number(bytes) * 4));
+  forged.receipts[0] = forged.receipts[0].replace(/^(v\d\.d\.[^.]+\.[^.]+\.)(\d+)/, (m, head, bytes) => head + (Number(bytes) * 4));
+  assert.notEqual(forged.receipts[0], result.receipts[0]);
   assert.match((await post(forged)).body.error, /not measured here/);
 
   const other = await simulate();
@@ -252,8 +276,9 @@ test('a window the browser could not have measured is refused', async () => {
 
 test('too little of a test cannot vouch for a big number', async () => {
   const honest = await simulate({ down: 100 });
-  const first = honest.receipts.filter((t) => t.startsWith('v1.d.')).slice(0, 1);
-  const ups = honest.receipts.filter((t) => t.startsWith('v1.u.'));
+  const first = honest.receipts.filter((t) => /^v\d\.d\./.test(t)).slice(0, 1);
+  const ups = honest.receipts.filter((t) => /^v\d\.u\./.test(t));
+  assert.ok(first.length && ups.length);
   const r = await post({ ...honest, receipts: [...first, ...ups], window: { ...honest.window, down: 0.3 } });
   assert.equal(r.status, 422);
 });
@@ -299,7 +324,7 @@ test('a tester qualifies separately on each network they race from', async () =>
   const starlink = await simulate({ down: 120 });
   assert.equal((await post(starlink, { player, name: 'MJSC' })).body.yours.rank, 1);
 
-  const att = await post(await simulate({ down: 200 }), { player, name: 'MJSA', cf: ATT });
+  const att = await post(await simulate({ down: 200, asn: ATT_ASN }), { player, name: 'MJSA', cf: ATT });
   assert.equal(att.status, 200, JSON.stringify(att.body));
   assert.equal(att.body.posted.improved, true);
   assert.deepEqual(att.body.top.map((e) => [e.name, e.isp, e.you]), [
@@ -366,7 +391,7 @@ test('the board is open to read, marks your line, and hides who moderation hid',
   // A hidden tester's next run does not bring them back, from any network.
   const cheat = env.DB.sqlite.prepare("SELECT player FROM speed_bests WHERE name = 'CHEAT'").get().player;
   await post(await simulate({ down: 950 }), { player: cheat, name: 'CHEAT' });
-  await post(await simulate({ down: 960 }), { player: cheat, name: 'CHEAT', cf: ATT });
+  await post(await simulate({ down: 960, asn: ATT_ASN }), { player: cheat, name: 'CHEAT', cf: ATT });
   assert.deepEqual((await board()).body.top.map((e) => e.name), ['ME']);
 });
 
@@ -395,13 +420,17 @@ test('names follow the arcade rules', async () => {
 function receiptsIn(body) {
   return slotEnds(body.length)
     .map((end) => Buffer.from(body.subarray(end - SLOT, end)).toString('latin1').trimEnd())
-    .filter((text) => text.startsWith('v1.'));
+    .filter((text) => /^v\d\./.test(text));
 }
 
-test('receipts from the real speed worker are accepted', async () => {
+test('receipts from the real speed worker are accepted, with the network it saw', async () => {
   const testId = newTest();
   const speedEnv = { RECEIPT_KEY: KEY };
-  const speed = (path, init) => speedWorker.fetch(new Request(`https://speed.ipgoblin.com${path}`, init), speedEnv);
+  const speed = (path, init) => {
+    const req = new Request(`https://speed.ipgoblin.com${path}`, init);
+    Object.defineProperty(req, 'cf', { value: { ...ATT, colo: 'ATL' } });
+    return speedWorker.fetch(req, speedEnv);
+  };
 
   const receipts = [];
   for (let i = 0; i < 4; i++) {
@@ -413,11 +442,66 @@ test('receipts from the real speed worker are accepted', async () => {
     receipts.push((await res.json()).receipt);
   }
 
+  // Posted from Starlink, but the speed server saw the test on AT&T.
   const r = await post({
     test: testId, down: 1.5, up: 1, ping: 20, jitter: 2, window: { down: 0.5, up: 0.5 }, receipts,
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.yours.rank, 1);
+  const row = env.DB.sqlite.prepare('SELECT asn, colo, country FROM speed_runs').get();
+  assert.deepEqual({ ...row }, { asn: ATT_ASN, colo: 'ATL', country: 'US' });
+});
+
+test('a result goes on the line for the network it was measured on, wherever it is posted from', async () => {
+  const player = playerId();
+  const line = (asn) => env.DB.sqlite.prepare('SELECT name, isp, country FROM speed_bests WHERE player = ? AND asn = ?')
+    .get(player, asn);
+
+  // Measured on Starlink, then posted after switching to AT&T.
+  const switched = await post(await simulate({ down: 150, asn: STARLINK_ASN }), { player, name: 'SKY', cf: ATT });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(switched.body.posted.isp, 'Starlink');
+  assert.deepEqual(
+    [switched.body.yours.isp, switched.body.yours.down],
+    ['Starlink', switched.body.posted.down],
+  );
+  assert.equal(line(ATT_ASN), undefined, 'nothing goes on the AT&T line');
+
+  // Cloudflare only names the network a result is posted from, so a network
+  // measured from elsewhere takes the name the board already knows it by...
+  await post(await simulate({ down: 400, asn: ATT_ASN }), { player: playerId(), name: 'FIBRE', cf: ATT });
+  await post(await simulate({ down: 300, asn: ATT_ASN }), { player, name: 'WIRE', cf: STARLINK });
+  assert.deepEqual({ ...line(ATT_ASN) }, { name: 'WIRE', isp: 'AT&T Enterprises', country: 'US' });
+
+  // ...or its number, when the board has never seen it.
+  const unknown = await post(await simulate({ down: 50, asn: 64500 }), { player, name: 'ODD', cf: STARLINK });
+  assert.equal(unknown.body.posted.isp, 'AS64500');
+});
+
+test('a test split across networks goes on the one that carried most of its download', async () => {
+  const player = playerId();
+  const r = await post(await simulate({ down: 300, asn: [ATT_ASN, ATT_ASN, ATT_ASN, STARLINK_ASN] }), { player, cf: STARLINK });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(env.DB.sqlite.prepare('SELECT asn FROM speed_bests WHERE player = ?').all(player).map((row) => row.asn), [ATT_ASN]);
+});
+
+test('version 1 receipts still go on the network they are posted from', async () => {
+  const player = playerId();
+  const r = await post(await simulate({ down: 220, v1: true }), { player, name: 'OLDIE', cf: ATT });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.posted.isp, 'AT&T Enterprises');
+  assert.equal(env.DB.sqlite.prepare('SELECT asn FROM speed_bests WHERE player = ?').get(player).asn, ATT_ASN);
+
+  // Each version has exactly its own fields.
+  const testId = newTest();
+  const v2 = await sign('d', testId, MiB, clock - 5000, 100);
+  const v1 = signV1('d', testId, MiB, clock - 5000, 100);
+  assert.equal((await openReceipt(KEY, v2)).asn, STARLINK_ASN);
+  assert.equal((await openReceipt(KEY, v1)).asn, null);
+  const resign = (body) => `${body}.${createHmac('sha256', KEY).update(`speed-receipt|${body}`).digest().subarray(0, 16).toString('base64url')}`;
+  const v2Fields = v2.split('.');
+  assert.equal(await openReceipt(KEY, resign(['v1', ...v2Fields.slice(1, -1)].join('.'))), null, 'v1 with a network');
+  assert.equal(await openReceipt(KEY, resign(['v2', ...v1.split('.').slice(1, -1)].join('.'))), null, 'v2 without one');
 });
 
 test('migration 0003 rebuilds the board from the runs, one line per tester per network', () => {

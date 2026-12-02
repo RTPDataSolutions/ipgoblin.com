@@ -38,6 +38,16 @@ const BEST_SQL = `
 // the run was slower.
 const RENAME_SQL = 'UPDATE speed_bests SET name = ?3 WHERE player = ?1 AND asn = ?2 AND name <> ?3';
 
+// What an earlier run on this network was called, for a result posted from
+// another network, when Cloudflare has only named the network it was posted from.
+const KNOWN_ISP_SQL = 'SELECT isp FROM speed_runs WHERE asn = ?1 AND isp IS NOT NULL ORDER BY id DESC LIMIT 1';
+
+/** The name the board last gave network `asn`, or null. */
+export async function knownIsp(db, asn) {
+  const row = await db.prepare(KNOWN_ISP_SQL).bind(asn).first();
+  return row ? row.isp : null;
+}
+
 /** The whole board, with the given player's lines marked. */
 export function boardStatement(db, player) {
   return db.prepare(TOP_SQL).bind(BOARD_SIZE, player || '');

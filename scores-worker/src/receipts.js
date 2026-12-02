@@ -3,13 +3,14 @@
  * Goblin Grand Prix result. The format is defined, and signed, in
  * speed-worker/src/receipts.js:
  *
- *   v1.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<sig>
+ *   v2.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<asn>.<cc>.<sig>
  *
+ * Version 1 receipts, from before the network was stamped in, end at <colo>.
  * Both Workers hold the same RECEIPT_KEY.
  */
 
 const RECEIPT_RE =
-  /^v1\.([du])\.([A-Za-z0-9_-]{16,32})\.([A-Za-z0-9_-]{12})\.(\d{1,9})\.(\d{13})\.(\d{1,7})\.(\d{1,5})\.([A-Z]{3,4}|-)\.([A-Za-z0-9_-]{22})$/;
+  /^v([12])\.([du])\.([A-Za-z0-9_-]{16,32})\.([A-Za-z0-9_-]{12})\.(\d{1,9})\.(\d{13})\.(\d{1,7})\.(\d{1,5})\.([A-Z]{3,4}|-)(?:\.(\d{1,10})\.([A-Z][A-Z0-9]|-))?\.([A-Za-z0-9_-]{22})$/;
 
 const enc = new TextEncoder();
 
@@ -40,24 +41,32 @@ function same(a, b) {
   return diff === 0;
 }
 
-/** The fields of a well-signed receipt, or null. */
+/**
+ * The fields of a well-signed receipt, or null. `asn` and `country` are the
+ * network the speed server saw, null when it did not say or the receipt
+ * predates them.
+ */
 export async function openReceipt(secret, text) {
   if (typeof text !== 'string' || text.length > 200) return null;
   const m = RECEIPT_RE.exec(text);
-  if (!m) return null;
+  // A version 2 receipt has the network fields and a version 1 receipt has none.
+  if (!m || (m[1] === '2') !== (m[10] !== undefined)) return null;
 
   const signed = text.slice(0, text.lastIndexOf('.'));
   const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(`speed-receipt|${signed}`));
-  if (!same(b64url(new Uint8Array(mac, 0, 16)), m[9])) return null;
+  if (!same(b64url(new Uint8Array(mac, 0, 16)), m[12])) return null;
 
+  const asn = m[10] === undefined ? 0 : Number(m[10]);
   return {
-    kind: m[1],
-    test: m[2],
-    req: m[3],
-    bytes: Number(m[4]),
-    t0: Number(m[5]),
-    dt: Number(m[6]),
-    rtt: Number(m[7]),
-    colo: m[8] === '-' ? null : m[8],
+    kind: m[2],
+    test: m[3],
+    req: m[4],
+    bytes: Number(m[5]),
+    t0: Number(m[6]),
+    dt: Number(m[7]),
+    rtt: Number(m[8]),
+    colo: m[9] === '-' ? null : m[9],
+    asn: asn > 0 ? asn : null,
+    country: m[11] === undefined || m[11] === '-' ? null : m[11],
   };
 }

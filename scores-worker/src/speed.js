@@ -21,7 +21,11 @@
  *   is the browser's.
  *
  *   Latency cannot be much lower than the round trip Cloudflare measured to
- *   the browser.
+ *   the browser, when Cloudflare reports one (over HTTP/3 it usually does not).
+ *
+ *   The network a result goes on the board under is the one the receipts say
+ *   carried most of the download, not the one it was posted from, so a tester
+ *   who switches networks before posting still lands on the right line.
  *
  * None of this stops a fast machine somewhere else, and the checks are
  * generous on purpose: turning away a real run is worse than letting an
@@ -194,11 +198,29 @@ function mostCommon(values) {
 }
 
 /**
+ * The network a test ran over, as the speed server saw it: the one that
+ * carried most of the download, since the board ranks by download. Null when
+ * the receipts do not say, as version 1 receipts do not.
+ */
+function networkOf(receipts) {
+  const downs = receipts.filter((r) => r.kind === 'd' && r.asn !== null);
+  if (!downs.length) return { asn: null, country: null, networks: 0 };
+  const bytes = new Map();
+  for (const r of downs) bytes.set(r.asn, (bytes.get(r.asn) || 0) + r.bytes);
+  let asn = null;
+  for (const [a, n] of bytes) if (asn === null || n > bytes.get(asn)) asn = a;
+  const country = mostCommon(downs.filter((r) => r.asn === asn).map((r) => r.country));
+  return { asn, country, networks: bytes.size };
+}
+
+/**
  * Checks a result from readResult against its receipts. Returns
- * `{ downBound, upBound, rtt, colo }`, or `{ error, why }` where `error` is
- * one of 'invalid' (not a test this server ran), 'stale', 'thin' (too little
- * of the test to vouch for) or 'fast' (claims more than the server saw), and
- * `why` is for the logs.
+ * `{ downBound, upBound, rtt, colo, asn, country, networks }`, or
+ * `{ error, why }` where `error` is one of 'invalid' (not a test this server
+ * ran), 'stale', 'thin' (too little of the test to vouch for) or 'fast'
+ * (claims more than the server saw), and `why` is for the logs. `asn` and
+ * `country` are the network the test ran over, or null when the receipts do
+ * not say; `networks` is how many networks its download used.
  */
 export async function checkResult(secret, result, now) {
   const opened = await Promise.all(result.receipts.map((text) => openReceipt(secret, text)));
@@ -209,7 +231,9 @@ export async function checkResult(secret, result, now) {
   const byRequest = new Map();
   for (const r of opened) {
     const seen = byRequest.get(r.req);
-    if (seen && (seen.kind !== r.kind || seen.t0 !== r.t0)) return fail('invalid', 'inconsistent request');
+    if (seen && (seen.kind !== r.kind || seen.t0 !== r.t0 || seen.asn !== r.asn)) {
+      return fail('invalid', 'inconsistent request');
+    }
     if (!seen || r.bytes > seen.bytes) byRequest.set(r.req, r);
   }
   const receipts = [...byRequest.values()];
@@ -236,6 +260,7 @@ export async function checkResult(secret, result, now) {
     upBound: round(up.bound, 2),
     rtt,
     colo: mostCommon(receipts.map((r) => r.colo)),
+    ...networkOf(receipts),
   };
 }
 

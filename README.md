@@ -71,6 +71,11 @@ It is fully static — no PHP — so the visitor's IP is resolved in the browser
 flag from [flagcdn](https://flagcdn.com). The lookup stores nothing server-side; the only things
 kept anywhere are what people choose to post to the leaderboards.
 
+The lookup runs when the page loads, and again after each speed test and whenever the browser
+comes back online, so a laptop that has changed networks since does not keep showing the old one.
+Those later checks only ask ipify for the addresses, and go back to the geo provider only if an
+address has changed, because the geo providers rate-limit.
+
 The legacy `index.php` / `index2.php` / `index3.php` files are the old PHP versions kept for
 reference; they are not deployed.
 
@@ -367,24 +372,30 @@ When a test finishes, the page offers to carve a name onto the board: a random g
 first time, the last name used after that. Nothing is posted unless the tester asks. The board
 has **one line per tester per network**: their fastest download from each provider they race
 from, so the same tester can qualify on Starlink and on AT&T. A tester is a random id the browser
-keeps in `localStorage`, not an account, and a network is the ASN Cloudflare reports for the post.
+keeps in `localStorage`, not an account. A network is the ASN the speed server saw the test on,
+which is signed into the test's receipts, so a result posted after switching networks still goes
+on the line it was measured on.
 Each line keeps the name last used on it. Ties go to whoever got there first, so a new result has
 to beat the hundredth place, not match it. It is never reset.
 
-Each line shows the name, download, upload and ping, and the tester's country flag and ISP, which
-Cloudflare supplies when the result is posted. The form says exactly that before anyone posts.
+Each line shows the name, download, upload and ping, and the country flag and ISP of the network
+the test ran over. The form says exactly that before anyone posts, and the message after posting
+names the line the result went on.
 
 #### Receipts
 
 The test runs in the browser, so a posted result is only a claim. Every request in a test carries
 a random test id, and the speed Worker signs receipts for what it actually did:
 
-    v1.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<sig>
+    v2.<kind>.<test>.<req>.<bytes>.<t0>.<dt>.<rtt>.<colo>.<asn>.<cc>.<sig>
 
 `kind` is `d` or `u`; `req` groups one response's receipts; `t0` is when the request reached the
 Worker, in epoch milliseconds, and `bytes` had been sent (or received) `dt` milliseconds later;
-`rtt` is Cloudflare's measured round trip to the browser; `sig` is an HMAC-SHA256 with the
-`RECEIPT_KEY` secret, which `ipgoblin-speed` and `ipgoblin-scores` share. A download carries its
+`rtt` is Cloudflare's measured round trip to the browser; `asn` and `cc` are the network and
+country Cloudflare saw the request come from; `sig` is an HMAC-SHA256 with the `RECEIPT_KEY`
+secret, which `ipgoblin-speed` and `ipgoblin-scores` share. Version 1 receipts, from before the
+network was added, end at `<colo>`; the scores Worker still reads them, and files their results
+under the network they were posted from. A download carries its
 receipts inside its own body, in the last 160 bytes of every 256 KiB (further apart in a big
 download, so there are never more than 16) and of the response. Each covers everything sent
 before it, so a download the browser cuts off at the deadline still vouches for what got
@@ -410,6 +421,10 @@ through. An upload's receipt comes back in its JSON. The format is defined in
 - **Ping** cannot be much below the round trip Cloudflare measured, when it reports one. Browsers
   usually reach the speed server over HTTP/3, and there the Worker has been given no round trip
   (`clientQuicRtt` was absent in testing), so for most real runs ping is unverified.
+- **Network**: the result goes on the line for the network that carried most of its download,
+  by the receipts. Cloudflare only names the network a request comes from, so a result posted
+  from another network takes the name the board already has for its own, or `AS<number>` if it
+  has none.
 
 The server runs a few MB ahead of the browser, because Cloudflare buffers between them (about
 7 MB in testing). That can only make the download check more lenient, never stricter, and less
@@ -469,8 +484,11 @@ K="$(openssl rand -hex 32)"
 unset K
 ```
 
-Then deploy `speed-worker`, run `npm run migrate:remote` and deploy `scores-worker`, and publish
-the site. Until the key is set, the speed test works as before and the Grand Prix refuses results
+Then run `npm run migrate:remote` and deploy `scores-worker`, publish the site, and deploy
+`speed-worker`, in that order. The scores Worker reads every receipt version the speed Worker has
+signed, and the page passes on any version, so a speed Worker that signs a new version goes out
+last. A page left open from before the publish will not find the new receipts until it is
+reloaded. Until the key is set, the speed test works as before and the Grand Prix refuses results
 with a 503.
 
 ## The arcade
