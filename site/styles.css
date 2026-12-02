@@ -121,6 +121,9 @@ body {
 
 .card {
   flex: 1 1 520px;
+  /* A flex item will not shrink below its content without this, and the IP
+     rows' inputs made the card wider than a phone's screen. */
+  min-width: 0;
   max-width: 620px;
   padding: 22px;
   border: 1px solid var(--border);
@@ -300,7 +303,7 @@ body {
 
 .speed-note { margin-top: 14px; font-size: 0.78rem; }
 
-.speed-card { margin-top: 18px; }
+.speed-card { margin: 18px auto 0; }
 
 .speed-track {
   position: relative;
@@ -726,6 +729,10 @@ body {
    is what pushes it to two on the narrowest phones. */
 @media (max-width: 380px) {
   .established { letter-spacing: 0.06em; padding: 5px 10px; }
+  /* Room for a full 15-character IPv4 beside its Copy button. */
+  .card { padding: 18px; }
+  .ip-address { padding-left: 10px; padding-right: 10px; }
+  .copy-btn { padding-left: 12px; padding-right: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

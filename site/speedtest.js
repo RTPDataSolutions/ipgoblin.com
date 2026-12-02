@@ -148,7 +148,8 @@
         if (b > a) slot.set(chunk.subarray(a - from, b - from), a - start);
         if (to < end) break;
         var text = String.fromCharCode.apply(null, slot).replace(/ +$/, "");
-        if (text.indexOf("v1.") === 0) reader.latest = text;
+        // Any version: the scoreboard, not the page, decides which it reads.
+        if (/^v\d+\./.test(text)) reader.latest = text;
         end = end === total ? null : nextSlotEnd(end, total);
       }
     };

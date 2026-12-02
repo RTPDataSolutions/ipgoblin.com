@@ -209,17 +209,18 @@
 
   function posted(data) {
     const { yours, posted: run } = data;
+    // Name the line the run went on: the network the speed server saw the
+    // test on, which is not always the one the page loaded on.
+    const on = run.isp ? ` on ${run.isp}` : '';
     let text;
     if (!yours && data.cutoff > 0) {
-      text = `Carved, but not fast enough for the top ${data.size} yet. Beat ${mbps(data.cutoff)} Mbps to get on.`;
+      text = `Carved${on}, but not fast enough for the top ${data.size} yet. Beat ${mbps(data.cutoff)} Mbps to get on.`;
     } else if (!yours) {
-      text = 'Carved.';
+      text = `Carved${on}.`;
     } else if (run.improved) {
-      text = `Carved! ${run.name} is #${yours.rank} in the Goblin Grand Prix.`;
+      text = `Carved! ${run.name} is #${yours.rank} in the Goblin Grand Prix${on}.`;
     } else {
-      // `yours` is the line for the network this run came from.
-      const where = yours.isp ? ` on ${yours.isp}` : '';
-      text = `Carved, but your best${where} is still faster. It stays #${yours.rank}.`;
+      text = `Carved, but your best${on} is still faster. It stays #${yours.rank}.`;
     }
     el.result.replaceChildren(text, ' ');
     const link = document.createElement('a');

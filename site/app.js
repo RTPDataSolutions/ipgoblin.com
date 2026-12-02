@@ -282,7 +282,12 @@
   function renderBanner(geo) {
     var ip = geo.ip || UNKNOWN;
     el.bannerIp.textContent = ip;
-    if (!geo.countryCode) return;
+    if (!geo.countryCode) {
+      // A redraw can follow one that had a country.
+      el.flagLeft.hidden = true;
+      el.flagRight.hidden = true;
+      return;
+    }
     var src = flagUrl(geo.countryCode, 80);
     var alt = "Flag of " + (geo.country || geo.countryCode);
     [el.flagLeft, el.flagRight].forEach(function (img) {
@@ -328,6 +333,8 @@
         "https://www.openstreetmap.org/?mlat=" + geo.latitude +
         "&mlon=" + geo.longitude + "#map=11/" + geo.latitude + "/" + geo.longitude;
       el.mapLink.hidden = false;
+    } else {
+      el.mapLink.hidden = true;
     }
   }
 
@@ -495,6 +502,57 @@
     });
   }
 
+  // Both lookups start together, so preferring IPv4 costs no extra latency.
+  function lookup() {
+    return Promise.all([loadGeo(), loadAltIPs()]).then(function (results) {
+      var geo = results[0];
+      var altIPs = results[1];
+
+      // The geo provider reports whichever address it happened to see, which is
+      // IPv6 on a dual-stack connection. Present the IPv4 instead. Everything
+      // downstream keys off geo.ip, so setting it here makes the banner, the
+      // dossier, the taunts and the alt-IP rows agree. The IPv6 is still listed
+      // as an alternate, because renderAltIPs only skips the address shown above.
+      geo.ip = pickIPv4(altIPs) || geo.ip;
+      return { geo: geo, altIPs: altIPs };
+    });
+  }
+
+  function show(found) {
+    state.geo = found.geo;
+    state.altIPs = found.altIPs;
+    el.error.hidden = true;
+
+    renderBanner(found.geo);
+    renderDetails(found.geo);
+    taunt(found.geo);
+    renderAltIPs(found.altIPs);
+  }
+
+  function sameIPs(a, b) {
+    var key = function (list) {
+      return list.map(function (entry) { return entry.label + " " + entry.ip; }).join("|");
+    };
+    return key(a) === key(b);
+  }
+
+  // The lookup is made when the page loads, and a laptop can move networks
+  // while the page sits open. Look again after each speed test, so that the
+  // dossier describes the connection the test just measured, and when the
+  // browser comes back online. Checking the addresses is cheap, and the geo
+  // providers rate-limit, so they are only asked again when an address moved.
+  var refreshing = false;
+  function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    var done = function () { refreshing = false; };
+    loadAltIPs().then(function (altIPs) {
+      if (state.geo && altIPs.length && sameIPs(altIPs, state.altIPs)) return null;
+      // On failure, what is shown stays.
+      return lookup().then(show);
+    }).then(done, done);
+  }
+
   function init() {
     el = {
       bannerIp: $("banner-ip"),
@@ -520,28 +578,13 @@
 
     bind();
 
-    // Both lookups start together, so preferring IPv4 costs no extra latency.
-    Promise.all([loadGeo(), loadAltIPs()]).then(function (results) {
-      var geo = results[0];
-      var altIPs = results[1];
-
-      // The geo provider reports whichever address it happened to see, which is
-      // IPv6 on a dual-stack connection. Present the IPv4 instead. Everything
-      // downstream keys off geo.ip, so setting it here makes the banner, the
-      // dossier, the taunts and the alt-IP rows agree. The IPv6 is still listed
-      // as an alternate, because renderAltIPs only skips the address shown above.
-      geo.ip = pickIPv4(altIPs) || geo.ip;
-
-      state.geo = geo;
-      state.altIPs = altIPs;
-
-      renderBanner(geo);
-      renderDetails(geo);
-      taunt(geo);
-      renderAltIPs(altIPs);
-    }).catch(function (err) {
+    lookup().then(show).catch(function (err) {
       showError(err && err.message ? err.message : "Unknown failure.");
     });
+
+    // speedtest.js announces each finished test.
+    document.addEventListener("goblin:speedtest", refresh);
+    window.addEventListener("online", refresh);
   }
 
   if (document.readyState === "loading") {
