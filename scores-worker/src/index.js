@@ -41,6 +41,10 @@ const READ_CORS = {
 const SPEED_ORIGIN = 'https://ipgoblin.com';
 
 const PLAYER_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const SPEED_TITLES = new Set([
+  'Packet Plodder', 'Edge Sprinter', 'Haul Boss', 'Upload Ogre',
+  'Blink Goblin', 'Lightning Gremlin', 'Cave Regular', 'Cave Legend',
+]);
 const LOCAL_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 function json(body, status = 200, headers = {}) {
@@ -221,6 +225,10 @@ async function postSpeedResult(request, env, cors) {
 
   const { player } = body;
   if (typeof player !== 'string' || !PLAYER_RE.test(player)) return fail('Missing player id.', 400, cors);
+  const title = body.title == null || body.title === '' ? null : body.title;
+  if (title !== null && (typeof title !== 'string' || !SPEED_TITLES.has(title))) {
+    return fail('Choose an earned goblin title.', 422, cors);
+  }
   const result = readResult(body);
   if (result.error) return fail(`That is not a speed test result (${result.error}).`, 422, cors);
 
@@ -257,7 +265,7 @@ async function postSpeedResult(request, env, cors) {
   }
 
   const writes = speedStatements(env.DB, {
-    test: result.test, player, name, now,
+    test: result.test, player, name, title, now,
     down: result.down, up: result.up, ping: result.ping, jitter: result.jitter,
     downBound: check.downBound, upBound: check.upBound, rtt: check.rtt, colo: check.colo,
     country: check.country ?? (asn === postAsn ? postCountry : null),
@@ -278,7 +286,10 @@ async function postSpeedResult(request, env, cors) {
   return json({
     board: 'speed',
     title: SPEED_TITLE,
-    posted: { name, down: result.down, up: result.up, ping: result.ping, improved, isp },
+    posted: {
+      name, down: result.down, up: result.up, ping: result.ping, improved, isp,
+      ...(title ? { title } : {}),
+    },
     ...shapeBoard(results[writes.length], POSTED_LIMIT, asn ?? 0),
   }, 200, cors);
 }

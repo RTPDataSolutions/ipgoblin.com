@@ -125,6 +125,12 @@
     name.className = 'gp-name-cell';
     name.textContent = e.name;
     who.append(name);
+    if (e.title) {
+      const title = document.createElement('span');
+      title.className = 'gp-title-label';
+      title.textContent = e.title;
+      who.append(' ', title);
+    }
     if (e.you) {
       const tag = document.createElement('span');
       tag.className = 'gp-you';
@@ -241,7 +247,8 @@
     setBusy(true);
     say('The goblins are checking your receipts…');
     try {
-      const data = await request('/v1/speed/results', { ...pending, player, name });
+      const title = window.GoblinFun ? window.GoblinFun.selectedTitle() : '';
+      const data = await request('/v1/speed/results', { ...pending, player, name, title: title || null });
       store.set(STORE_NAME, name);
       pending = null;
       form.hidden = true;

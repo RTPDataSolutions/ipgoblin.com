@@ -171,11 +171,11 @@ const ATT = { country: 'US', asn: 7018, asOrganization: 'AT&T Enterprises, LLC' 
 const STARLINK_ASN = STARLINK.asn;
 const ATT_ASN = ATT.asn;
 
-async function post(result, { player = playerId(), name = 'SPEEDY', origin = SITE, cf = STARLINK } = {}) {
+async function post(result, { player = playerId(), name = 'SPEEDY', title, origin = SITE, cf = STARLINK } = {}) {
   const headers = { 'content-type': 'application/json' };
   if (origin) headers.origin = origin;
   const r = await call('/v1/speed/results', {
-    method: 'POST', headers, body: JSON.stringify({ ...result, player, name }),
+    method: 'POST', headers, body: JSON.stringify({ ...result, player, name, ...(title === undefined ? {} : { title }) }),
   }, cf);
   return { status: r.status, headers: r.headers, body: await r.json() };
 }
@@ -212,6 +212,28 @@ test('an honest result goes on the board, once, with where it came from', async 
   const row = env.DB.sqlite.prepare('SELECT down_bound, up_bound, rtt, colo, asn FROM speed_runs').get();
   assert.ok(row.down_bound >= result.down / 1.25, `bound ${row.down_bound}`);
   assert.deepEqual({ rtt: row.rtt, colo: row.colo, asn: row.asn }, { rtt: 30, colo: 'DFW', asn: 14593 });
+});
+
+test('allowed titles are shown on the board and follow the tester name', async () => {
+  const player = playerId();
+  const first = await post(await simulate({ down: 300, up: 25 }), { player, title: 'Edge Sprinter' });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.posted.title, 'Edge Sprinter');
+  assert.equal(first.body.yours.title, 'Edge Sprinter');
+
+  const slower = await post(await simulate({ down: 200, up: 20 }), { player, name: 'SNEAKY', title: 'Packet Plodder' });
+  assert.equal(slower.status, 200, JSON.stringify(slower.body));
+  assert.equal(slower.body.yours.name, 'SNEAKY');
+  assert.equal(slower.body.yours.title, 'Packet Plodder');
+  assert.equal(env.DB.sqlite.prepare('SELECT title FROM speed_bests WHERE player = ?').get(player).title, 'Packet Plodder');
+});
+
+test('unknown leaderboard titles are rejected before a result is stored', async () => {
+  const result = await simulate({ down: 300, up: 25 });
+  const r = await post(result, { title: '<script>nope</script>' });
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /earned goblin title/);
+  assert.equal(runCount(), 0);
 });
 
 test('slow and fast honest tests both get on', async () => {
@@ -396,12 +418,13 @@ test('the board is open to read, marks your line, and hides who moderation hid',
 });
 
 test('the Grand Prix page lists the board and escapes what it shows', async () => {
-  await post(await simulate({ down: 321 }), { name: '<B>OB' });
+  await post(await simulate({ down: 321 }), { name: '<B>OB', title: 'Edge Sprinter' });
   const r = await call('/speed');
   assert.equal(r.status, 200);
   const html = await r.text();
   assert.match(html, /GOBLIN GRAND PRIX/);
   assert.match(html, /BOB/);
+  assert.match(html, /Edge Sprinter/);
   assert.doesNotMatch(html, /<B>OB/);
   assert.match(html, /Starlink/);
 

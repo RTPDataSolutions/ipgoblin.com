@@ -65,6 +65,9 @@ edge and are not billed as Worker invocations.
 The *goblin arcade* section near the bottom of the page links out to the two games and their high
 score tables; see [The arcade](#the-arcade).
 
+The `#` links beside section headings provide direct links to the public IP, dossier, command line,
+speed test, Grand Prix, and arcade. The Grand Prix board appears when its scoreboard is available.
+
 It is fully static — no PHP — so the visitor's IP is resolved in the browser with
 [ipwho.is](https://ipwho.is), falling back to [ipapi.co](https://ipapi.co) and then
 [GeoJS](https://geojs.io). IPv4/IPv6 come from [ipify](https://www.ipify.org) and the country
@@ -247,6 +250,11 @@ edge that answered is reported as the colo code (`ATL`, `LHR`, and so on).
 
 Results can go on a leaderboard, [The Goblin Grand Prix](#the-goblin-grand-prix), which is why
 the Worker can sign receipts for what it sends and receives.
+
+Completed tests also award browser-local badges and random loot; faster downloads unlock rarer
+finds. Earned titles can be attached to a Grand Prix name. The shareable PNG contains only speed
+stats and a generic goblin taunt, never the visitor's IP, location, ISP, name, or edge. Collections
+and test counts stay in that browser and are not sent to the server.
 
 ### Endpoints
 
@@ -489,7 +497,7 @@ Then run `npm run migrate:remote` and deploy `scores-worker`, publish the site, 
 signed, and the page passes on any version, so a speed Worker that signs a new version goes out
 last. A page left open from before the publish will not find the new receipts until it is
 reloaded. Until the key is set, the speed test works as before and the Grand Prix refuses results
-with a 503.
+with a 503. The migration adds the optional title column to existing Grand Prix entries.
 
 ## The arcade
 
