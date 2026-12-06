@@ -83,6 +83,8 @@ const CSS = `
   .board td { padding:6px; border-bottom:1px solid rgba(125,255,60,.08); }
   .board .rank { width:2.4em; color:var(--muted); text-align:right; }
   .board .name { letter-spacing:.06em; word-break:break-all; }
+  .board .title { display:inline-block; margin-left:4px; padding:1px 6px; border:1px solid rgba(255,198,60,.38);
+    border-radius:999px; color:var(--gold); font-size:.62rem; letter-spacing:.04em; vertical-align:1px; }
   .board .score, .board th:nth-child(3) { text-align:right; color:var(--gold); font-variant-numeric:tabular-nums; }
   .board .prog, .board th:nth-child(4) { text-align:right; color:var(--muted); font-size:.75rem; white-space:nowrap; }
   .board tr.first .name { color:var(--gold); font-weight:700; }
@@ -185,7 +187,8 @@ function speedRows(top) {
   return top.map((e) => `
       <tr${e.rank === 1 ? ' class="first"' : ''}>
         <td class="rank">${e.rank === 1 ? '&#128081;' : e.rank}</td>
-        <td class="who"><span class="name">${esc(e.name)}</span>${e.country || e.isp
+        <td class="who"><span class="name">${esc(e.name)}</span>${e.title
+          ? `<span class="title">${esc(e.title)}</span>` : ''}${e.country || e.isp
           ? `<span class="isp">${flag(e.country)}${esc(e.isp || e.country)}</span>` : ''}</td>
         <td class="mbps down">${mbps(e.down)}</td>
         <td class="mbps up">${mbps(e.up)}</td>

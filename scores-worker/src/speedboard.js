@@ -10,7 +10,7 @@ export const BOARD_SIZE = 100;
 // Ties go to whoever got there first, so a new run has to beat a speed, not
 // just match it, to knock it off.
 const TOP_SQL = `
-  SELECT name, down, up, ping, country, isp, created_at, asn, player = ?2 AS you
+  SELECT name, title, down, up, ping, country, isp, created_at, asn, player = ?2 AS you
   FROM speed_bests
   WHERE hidden = 0
   ORDER BY down DESC, created_at ASC
@@ -25,18 +25,18 @@ const RUN_SQL = `
 // on a new network starts out hidden if moderation hid them already, so a
 // hidden tester stays hidden wherever they race from.
 const BEST_SQL = `
-  INSERT INTO speed_bests (player, asn, name, down, up, ping, colo, country, isp, created_at, hidden)
+  INSERT INTO speed_bests (player, asn, name, down, up, ping, colo, country, isp, created_at, hidden, title)
   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-          COALESCE((SELECT MAX(hidden) FROM speed_bests WHERE player = ?1), 0))
+          COALESCE((SELECT MAX(hidden) FROM speed_bests WHERE player = ?1), 0), ?11)
   ON CONFLICT (player, asn) DO UPDATE SET
     name = excluded.name, down = excluded.down, up = excluded.up, ping = excluded.ping,
-    colo = excluded.colo, country = excluded.country, isp = excluded.isp,
+    colo = excluded.colo, country = excluded.country, isp = excluded.isp, title = excluded.title,
     created_at = excluded.created_at
   WHERE excluded.down > speed_bests.down`;
 
 // A line's name is whatever the tester used last on that network, even when
 // the run was slower.
-const RENAME_SQL = 'UPDATE speed_bests SET name = ?3 WHERE player = ?1 AND asn = ?2 AND name <> ?3';
+const RENAME_SQL = 'UPDATE speed_bests SET name = ?3, title = ?4 WHERE player = ?1 AND asn = ?2 AND (name <> ?3 OR title IS NOT ?4)';
 
 // What an earlier run on this network was called, for a result posted from
 // another network, when Cloudflare has only named the network it was posted from.
@@ -61,8 +61,8 @@ export function submitStatements(db, s) {
       s.test, s.player, s.name, s.down, s.up, s.ping, s.jitter, s.downBound, s.upBound,
       s.rtt, s.colo, s.country, s.asn, s.isp, s.now,
     ),
-    db.prepare(BEST_SQL).bind(s.player, network, s.name, s.down, s.up, s.ping, s.colo, s.country, s.isp, s.now),
-    db.prepare(RENAME_SQL).bind(s.player, network, s.name),
+    db.prepare(BEST_SQL).bind(s.player, network, s.name, s.down, s.up, s.ping, s.colo, s.country, s.isp, s.now, s.title || null),
+    db.prepare(RENAME_SQL).bind(s.player, network, s.name, s.title || null),
   ];
 }
 
@@ -77,6 +77,7 @@ function entry(row, i) {
     isp: row.isp || null,
     at: new Date(row.created_at).toISOString(),
   };
+  if (row.title) e.title = row.title;
   if (row.you) e.you = true;
   return e;
 }
