@@ -34,7 +34,6 @@
     status: document.getElementById('gp-status'),
     name: document.getElementById('gp-name'),
     post: document.getElementById('gp-post'),
-    skip: document.getElementById('gp-skip'),
     msg: document.getElementById('gp-msg'),
     result: document.getElementById('gp-result'),
   };
@@ -194,7 +193,6 @@
     busy = on;
     el.name.disabled = on;
     el.post.disabled = on;
-    el.skip.disabled = on;
   }
 
   function offer(result) {
@@ -266,7 +264,6 @@
     e.preventDefault();
     post();
   });
-  el.skip.addEventListener('click', withdraw);
   el.name.maxLength = NAME_MAX;
   el.name.addEventListener('input', () => {
     const v = el.name.value;
