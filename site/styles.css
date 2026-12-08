@@ -101,6 +101,41 @@ body {
 
 .established strong { color: var(--gold); font-weight: 700; }
 
+.section-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 18px auto 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-tab {
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.section-tab:hover { color: var(--ink); background: rgba(125, 255, 60, 0.08); }
+.section-tab[aria-selected="true"] {
+  border-color: var(--slime-dim);
+  background: rgba(125, 255, 60, 0.12);
+  color: var(--slime);
+}
+.section-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.tab-panel { margin-top: 26px; }
+.tab-panel[hidden] { display: none; }
+.tab-panel > .terminal-section,
+.tab-panel > .speed-section,
+.tab-panel > .arcade-section { margin-top: 0; }
+.tab-panel:focus-visible { outline: 2px solid var(--gold); outline-offset: 5px; }
+
 .stage {
   display: flex;
   align-items: center;
@@ -788,6 +823,11 @@ body {
   .goblin { width: min(190px, 40vw); }
   .command { font-size: 0.85rem; padding: 12px 12px; }
   .speed-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .section-tabs { gap: 2px; }
+  .section-tab { padding: 9px 10px; font-size: 0.72rem; }
 }
 
 /* The badge is a pill, so it should stay on one line; the wide letter-spacing
