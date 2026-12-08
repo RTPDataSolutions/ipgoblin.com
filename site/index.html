@@ -35,7 +35,6 @@
   <header class="hero">
     <h1 class="logo">IP<span>GOBLIN</span></h1>
     <p class="tagline">Two goblins just went through your packets. They found things.</p>
-    <p class="established">Hoarding IP addresses since <strong>2005</strong></p>
   </header>
 
   <div class="section-tabs" role="tablist" aria-label="IP Goblin sections">
@@ -52,7 +51,7 @@
     <div class="card">
       <p id="taunt" class="taunt">The goblins are rummaging through your headers&hellip;</p>
 
-      <h2 class="label section-target" id="public-ip">Your public IP address <a class="section-link" href="#public-ip" aria-label="Link to your public IP address" title="Link to this section">#</a></h2>
+      <h2 class="label section-target" id="public-ip">Your public IP address</h2>
       <div class="copy-row">
         <input id="ip-address" class="ip-address" type="text" value="detecting…" readonly aria-label="Your public IP address">
         <button class="copy-btn" type="button" data-copy-target="#ip-address" aria-label="Copy IP address">Copy</button>
@@ -60,7 +59,7 @@
 
       <div id="alt-ips"></div>
 
-      <h2 class="label section-target" id="dossier">The goblin dossier <a class="section-link" href="#dossier" aria-label="Link to the goblin dossier" title="Link to this section">#</a></h2>
+      <h2 class="label section-target" id="dossier">The goblin dossier</h2>
       <dl id="details-grid" class="details-grid">
         <div class="detail"><dt>Country</dt><dd id="d-country">…</dd></div>
         <div class="detail"><dt>City</dt><dd id="d-city">…</dd></div>
@@ -73,9 +72,9 @@
       </dl>
 
       <div class="card-actions">
-        <button id="copy-dossier" class="btn" type="button">Copy full dossier</button>
-        <a id="map-link" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>See it on a map</a>
-        <button id="retaunt" class="btn btn-ghost" type="button">Taunt me again</button>
+        <button id="copy-dossier" class="btn" type="button">Copy dossier</button>
+        <a id="map-link" class="text-link" href="#" target="_blank" rel="noopener noreferrer" hidden>[see it on a map]</a>
+        <button id="retaunt" class="text-link" type="button">[taunt me again]</button>
       </div>
 
       <p id="error" class="error" hidden></p>
@@ -87,26 +86,24 @@
 
   <div class="tab-panel" id="panel-command" role="tabpanel" aria-labelledby="tab-command" tabindex="0" hidden>
   <section class="terminal-section section-target" id="command-line">
-    <h2 class="label center">Grab your IP from the command line <a class="section-link" href="#command-line" aria-label="Link to the command line section" title="Link to this section">#</a></h2>
+    <h2 class="label center">Grab your IP from the command line</h2>
     <div class="copy-row terminal-row">
       <code id="command" class="command">curl -L api.ipgoblin.com</code>
       <button class="copy-btn" type="button" data-copy-target="#command" aria-label="Copy curl command">Copy</button>
     </div>
-    <p class="terminal-hint">
-      Add <code>/json</code> for the full dossier, <code>/taunt</code> to be insulted, or
-      <code>/help</code> for every endpoint. Use <code>curl -4</code> / <code>curl -6</code> to
-      force a protocol.
-    </p>
+    <pre class="man-page" aria-label="Endpoints">
+/         just your IP
+/json     the full dossier
+/taunt    be insulted
+/help     every endpoint
+-4 / -6   force IPv4 or IPv6</pre>
   </section>
   </div>
 
   <div class="tab-panel" id="panel-speedtest" role="tabpanel" aria-labelledby="tab-speedtest" tabindex="0" hidden>
   <section class="speed-section section-target" id="speedtest">
-    <h2 class="label center">Make the goblins run <a class="section-link" href="#speedtest" aria-label="Link to the speed test" title="Link to this section">#</a></h2>
-    <p class="speed-intro">
-      The goblins will haul loot down from the nearest Cloudflare edge, then drag it back up,
-      and time themselves doing it. Then they will have opinions about your connection.
-    </p>
+    <h2 class="label center">Make the goblins run</h2>
+    <p class="speed-intro">The goblins haul loot to and from your nearest Cloudflare edge, time it, and judge you.</p>
 
     <div class="card speed-card" id="sp-card">
       <div class="speed-track">
@@ -136,19 +133,12 @@
         <div class="gp-entry-row">
           <input id="gp-name" class="gp-name" type="text" maxlength="10" autocomplete="nickname"
                  autocapitalize="characters" spellcheck="false">
-          <button id="gp-name-generate" class="btn btn-ghost" type="button">Roll a goblin name</button>
-          <button id="gp-post" class="btn" type="submit">Carve it</button>
-          <button id="gp-skip" class="btn btn-ghost" type="button">No thanks</button>
-        </div>
-        <div class="gp-title-choice">
-          <label for="gp-title">Your earned title</label>
-          <select id="gp-title" class="gp-title-select">
+          <button id="gp-name-generate" class="btn btn-ghost" type="button" aria-label="Roll a goblin name" title="Roll a goblin name">&#127922;</button>
+          <select id="gp-title" class="gp-title-select" aria-label="Your earned title">
             <option value="">No title (yet)</option>
           </select>
+          <button id="gp-post" class="btn" type="submit">Carve it</button>
         </div>
-        <p class="gp-fine">Titles stay in this browser until you choose one to post. A posted title appears beside your name on the public board.</p>
-        <p class="gp-fine">Only if you carve it: this name, your speeds, your country and your ISP go on
-          the board. Nothing else does.</p>
         <p class="gp-msg" id="gp-msg" role="status" aria-live="polite"></p>
       </form>
       <p class="gp-result" id="gp-result" role="status" aria-live="polite" hidden></p>
@@ -158,13 +148,12 @@
         <button id="sp-copy" class="btn btn-ghost" type="button" hidden>Copy results</button>
         <button id="sp-share" class="btn btn-ghost" type="button" hidden>Share goblin card</button>
       </div>
-      <p class="share-privacy" id="share-privacy" hidden>The card contains only your speed stats and a generic goblin taunt. It never includes your IP, location, ISP, name, or network edge.</p>
 
       <p id="sp-error" class="error" hidden></p>
     </div>
 
-    <section class="reward-panel" id="reward-panel" hidden aria-labelledby="reward-title">
-      <h3 class="reward-title" id="reward-title">The goblins rummaged through your results</h3>
+    <details class="reward-panel" id="reward-panel" hidden>
+      <summary class="reward-title">Your loot sack &amp; badges</summary>
       <p class="loot-drop" id="loot-drop" aria-live="polite"></p>
       <div class="reward-columns">
         <div>
@@ -176,20 +165,23 @@
           <ul class="reward-list" id="loot-collection"></ul>
         </div>
       </div>
-    </section>
+    </details>
 
-    <p class="speed-note">
-      Measures the link between you and your nearest Cloudflare edge, which is what every
-      browser-based speed test measures. It is capped at roughly 120&nbsp;MB down and 48&nbsp;MB up
-      per run, so mind your data if you are on a metered connection.
-    </p>
+    <details class="fine-print">
+      <summary>The fine print</summary>
+      <ul>
+        <li>Each run moves roughly 120&nbsp;MB down and 48&nbsp;MB up. Mind your data on metered connections.</li>
+        <li>It measures you to your nearest Cloudflare edge, like every browser speed test.</li>
+        <li>Carving posts only your name, speeds, country, ISP and any title you pick. Nothing else.</li>
+        <li>Titles and loot stay in this browser unless you post a title.</li>
+        <li>The share card holds only your speeds and a taunt: no IP, location, ISP, name or edge.</li>
+      </ul>
+    </details>
 
     <span class="section-anchor" id="grand-prix" aria-hidden="true"></span>
     <div class="gp" id="gp" hidden>
-      <h3 class="gp-title">The Goblin Grand Prix <a class="section-link" href="#grand-prix" aria-label="Link to the Goblin Grand Prix" title="Link to this section">#</a></h3>
-      <p class="gp-sub">The fastest connections the goblins have raced, ranked by download. Every
-        result is checked against receipts from the speed server before it goes up, and each provider
-        you race from gets its own line.</p>
+      <h3 class="gp-title">The Goblin Grand Prix</h3>
+      <p class="gp-sub">Fastest downloads, receipt-checked. One line per provider.</p>
       <table class="gp-board">
         <caption class="gp-sr">The ten fastest results on the Goblin Grand Prix</caption>
         <thead><tr><th scope="col">#</th><th scope="col">Goblin</th><th scope="col" class="gp-num">Down</th><th scope="col" class="gp-num">Up</th><th scope="col" class="gp-num">Ping</th></tr></thead>
@@ -205,21 +197,16 @@
 
   <div class="tab-panel" id="panel-arcade" role="tabpanel" aria-labelledby="tab-arcade" tabindex="0" hidden>
   <section class="arcade-section section-target" id="arcade">
-    <h2 class="label center">The goblin arcade <a class="section-link" href="#arcade" aria-label="Link to the goblin arcade" title="Link to this section">#</a></h2>
-    <p class="arcade-intro">
-      The goblins built an arcade in a spare corner of the network. No quarters, no accounts. The
-      only thing the goblins keep is the name you carve into the high score tables, and it stays
-      there until somebody better knocks it off.
-    </p>
+    <h2 class="label center">The goblin arcade</h2>
+    <p class="arcade-intro">No quarters, no accounts. Carve your name into the
+      <a href="https://scores.ipgoblin.com/" target="_blank" rel="noopener noreferrer">high score tables</a>.</p>
 
     <div class="arcade-grid">
       <a class="arcade-card" href="https://hoard.ipgoblin.com/" target="_blank" rel="noopener noreferrer">
         <span class="arcade-badge">16-bit platformer</span>
         <h3 class="arcade-title">GOBLIN HOARD</h3>
         <p class="arcade-copy">
-          Whip, leap and loot your way out of the packet mines. Four levels, ghouls and vampires
-          in the way, one extremely rude boss, and a high score table the goblins will hold over
-          you forever.
+          Whip, leap and loot out of the packet mines. Four levels, one very rude boss.
         </p>
         <p class="arcade-leader" data-leader="goblin-hoard" hidden></p>
         <span class="btn">Play it &rarr;</span>
@@ -229,31 +216,29 @@
         <span class="arcade-badge">8-bit arcade</span>
         <h3 class="arcade-title">GHOUL TIME</h3>
         <p class="arcade-copy">
-          A ghoul chef assembling slime recipes in a haunted kitchen. Walk the slabs down, fill
-          all four cauldrons, and try not to get cornered.
+          A ghoul chef, a haunted kitchen, four cauldrons of slime. Don't get cornered.
         </p>
         <p class="arcade-leader" data-leader="ghoul-time" hidden></p>
         <span class="btn">Play it &rarr;</span>
       </a>
     </div>
-
-    <p class="arcade-scores">
-      <a href="https://scores.ipgoblin.com/" target="_blank" rel="noopener noreferrer">See the high score tables &rarr;</a>
-    </p>
   </section>
   </div>
 
   <footer class="footer">
-    <img class="hoard" src="assets/goblin-hoard.jpg" alt="The goblin hoard" width="400" loading="lazy">
-    <p>Geo data by <a href="https://ipwho.is" target="_blank" rel="noopener noreferrer">ipwho.is</a> /
+    <img class="hoard" src="assets/goblin-hoard.jpg" alt="The goblin hoard" width="260" loading="lazy">
+    <p class="badges" aria-label="Site badges">
+      <span class="badge88">EST. <b>2005</b></span>
+      <span class="badge88">MADE WITH <b>HTML</b></span>
+      <span class="badge88">BEST VIEWED IN <b>ANY BROWSER</b></span>
+      <span class="badge88">GOBLIN <b>POWERED</b></span>
+    </p>
+    <p>The web moved on. The goblins did not. Nothing is logged unless you carve your name.</p>
+    <p>Geo: <a href="https://ipwho.is" target="_blank" rel="noopener noreferrer">ipwho.is</a> /
        <a href="https://ipapi.co" target="_blank" rel="noopener noreferrer">ipapi.co</a> /
-       <a href="https://geojs.io" target="_blank" rel="noopener noreferrer">GeoJS</a>.
-       Flags by <a href="https://flagcdn.com" target="_blank" rel="noopener noreferrer">flagcdn</a>.</p>
-    <p>Nothing is logged here. The goblins only look, they never write it down &mdash; unless you
-       carve your name into one of their leaderboards.
-       <a href="https://github.com/RTPDataSolutions/ipgoblin.com" target="_blank" rel="noopener noreferrer">Source on GitHub</a>.</p>
-    <p class="footer-history">IP Goblin has been telling people their own IP address since
-       <strong>2005</strong>. The web moved on. The goblins did not.</p>
+       <a href="https://geojs.io" target="_blank" rel="noopener noreferrer">GeoJS</a> &middot;
+       Flags: <a href="https://flagcdn.com" target="_blank" rel="noopener noreferrer">flagcdn</a> &middot;
+       <a href="https://github.com/RTPDataSolutions/ipgoblin.com" target="_blank" rel="noopener noreferrer">Source</a></p>
   </footer>
 
 </main>

@@ -195,9 +195,7 @@
     storage.write(state);
 
     const share = byId("sp-share");
-    const privacy = byId("share-privacy");
     if (share) share.hidden = false;
-    if (privacy) privacy.hidden = false;
     syncTitleOptions();
     renderCollection();
     toast(`The goblins found ${item.name}!`);

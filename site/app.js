@@ -353,30 +353,27 @@
     list.forEach(function (entry, index) {
       if (state.geo && entry.ip === state.geo.ip) return;
 
-      var row = document.createElement("div");
-      row.className = "copy-row copy-row-sub";
+      var row = document.createElement("p");
+      row.className = "alt-ip";
 
       var tag = document.createElement("span");
       tag.className = "ip-tag";
       tag.textContent = entry.label;
 
-      var input = document.createElement("input");
-      input.type = "text";
-      input.className = "ip-address ip-address-sub";
-      input.id = "alt-ip-" + index;
-      input.readOnly = true;
-      input.value = entry.ip;
-      input.setAttribute("aria-label", "Your public " + entry.label + " address");
+      var value = document.createElement("code");
+      value.className = "alt-ip-value";
+      value.id = "alt-ip-" + index;
+      value.textContent = entry.ip;
 
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "copy-btn";
-      btn.setAttribute("data-copy-target", "#" + input.id);
+      btn.className = "text-link";
+      btn.setAttribute("data-copy-target", "#" + value.id);
       btn.setAttribute("aria-label", "Copy " + entry.label + " address");
-      btn.textContent = "Copy";
+      btn.textContent = "[copy]";
 
       row.appendChild(tag);
-      row.appendChild(input);
+      row.appendChild(value);
       row.appendChild(btn);
       el.altIPs.appendChild(row);
     });

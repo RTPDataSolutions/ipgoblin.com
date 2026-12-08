@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {
@@ -85,21 +87,6 @@ body {
 .logo span { color: var(--slime); }
 
 .tagline { margin: 8px 0 0; color: var(--muted); }
-
-.established {
-  display: inline-block;
-  margin: 14px 0 0;
-  padding: 5px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.established strong { color: var(--gold); font-weight: 700; }
 
 .section-tabs {
   display: flex;
@@ -198,12 +185,8 @@ body {
 
 .section-target, .section-anchor, .gp { scroll-margin-top: 110px; }
 .section-anchor { display: block; height: 0; }
-.section-link { color: var(--slime); text-decoration: none; }
-.section-link:hover { color: var(--gold); text-decoration: underline; }
-.section-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 .copy-row { display: flex; gap: 8px; align-items: stretch; }
-.copy-row-sub { margin-top: 8px; }
 
 .ip-tag {
   display: flex;
@@ -229,7 +212,6 @@ body {
   font-size: clamp(1rem, 3vw, 1.5rem);
   letter-spacing: 0.03em;
 }
-.ip-address-sub { font-size: 0.95rem; color: var(--muted); }
 
 .copy-btn,
 .btn {
@@ -322,26 +304,11 @@ body {
   white-space: nowrap;
 }
 
-.terminal-hint {
-  margin: 12px 0 0;
-  text-align: center;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.terminal-hint code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--slime);
-}
-
 /* ---------- speed test ---------- */
 
 .speed-section { margin: 56px auto 0; max-width: 720px; }
 
-.speed-intro,
-.speed-note {
+.speed-intro {
   margin: 10px auto 0;
   max-width: 620px;
   text-align: center;
@@ -350,7 +317,6 @@ body {
   color: var(--muted);
 }
 
-.speed-note { margin-top: 14px; font-size: 0.78rem; }
 
 .speed-card { margin: 18px auto 0; }
 
@@ -510,8 +476,6 @@ body {
 
 .gp-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.gp-title-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.gp-title-choice label { font-size: 0.78rem; color: var(--muted); }
 .gp-title-select {
   min-width: 13ch;
   padding: 8px 10px;
@@ -523,13 +487,6 @@ body {
   font-size: 0.8rem;
 }
 .gp-title-select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-
-.gp-fine {
-  margin: 10px 0 0;
-  font-size: 0.72rem;
-  line-height: 1.6;
-  color: var(--muted);
-}
 
 .gp-msg { margin: 8px 0 0; min-height: 1.2em; font-size: 0.8rem; color: var(--slime); }
 .gp-msg:empty { min-height: 0; margin: 0; }
@@ -548,24 +505,17 @@ body {
 
 .gp-result a { color: var(--slime); }
 
-.share-privacy {
-  margin: 10px 0 0;
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
 .reward-panel {
   margin: 18px auto 0;
   max-width: 720px;
-  padding: 18px;
+  padding: 12px 18px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
 }
 
-.reward-title { margin: 0; color: var(--gold); font-size: 1rem; letter-spacing: 0.06em; }
+.reward-title { color: var(--gold); font-size: 0.95rem; letter-spacing: 0.06em; cursor: pointer; }
 .loot-drop { margin: 12px 0 0; color: var(--beige); font-size: 0.9rem; }
 .reward-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin-top: 14px; }
 .reward-columns h4 { margin: 0; color: var(--slime); font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; }
@@ -695,18 +645,8 @@ body {
 }
 .footer a { color: var(--slime); }
 
-.footer-history {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  max-width: 460px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.footer-history strong { color: var(--gold); }
 .hoard {
-  width: min(400px, 90vw);
+  width: min(260px, 70vw);
   height: auto;
   border-radius: 14px;
   margin-bottom: 14px;
@@ -790,13 +730,78 @@ body {
 
 .arcade-leader strong { color: var(--gold); letter-spacing: 0.06em; }
 
-.arcade-scores {
-  margin: 18px 0 0;
-  text-align: center;
+.arcade-intro a { color: var(--slime); }
+
+/* ---------- early-web bits ---------- */
+
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--slime);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: none;
+  cursor: pointer;
+  align-self: center;
+}
+.text-link:hover { color: var(--gold); text-decoration: underline; }
+.text-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.alt-ip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 0;
   font-size: 0.85rem;
 }
+.alt-ip .ip-tag { padding: 3px 8px; border-radius: 6px; }
+.alt-ip-value { color: var(--muted); overflow-wrap: anywhere; }
 
-.arcade-scores a { color: var(--slime); }
+.man-page {
+  width: max-content;
+  max-width: 100%;
+  margin: 14px auto 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+
+.fine-print {
+  margin: 14px auto 0;
+  max-width: 620px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.fine-print summary { cursor: pointer; text-align: center; color: var(--slime-dim); }
+.fine-print summary:hover { color: var(--slime); }
+.fine-print ul { margin: 8px 0 0; padding-left: 18px; }
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.badge88 {
+  display: inline-block;
+  padding: 3px 6px;
+  border: 2px outset #4e9c26;
+  background: #000;
+  color: var(--slime);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.badge88 b { color: var(--gold); }
 
 /* ---------- toast ---------- */
 
@@ -830,10 +835,7 @@ body {
   .section-tab { padding: 9px 10px; font-size: 0.72rem; }
 }
 
-/* The badge is a pill, so it should stay on one line; the wide letter-spacing
-   is what pushes it to two on the narrowest phones. */
 @media (max-width: 380px) {
-  .established { letter-spacing: 0.06em; padding: 5px 10px; }
   /* Room for a full 15-character IPv4 beside its Copy button. */
   .card { padding: 18px; }
   .ip-address { padding-left: 10px; padding-right: 10px; }
