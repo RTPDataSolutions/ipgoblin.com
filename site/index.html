@@ -38,6 +38,14 @@
     <p class="established">Hoarding IP addresses since <strong>2005</strong></p>
   </header>
 
+  <div class="section-tabs" role="tablist" aria-label="IP Goblin sections">
+    <button class="section-tab" id="tab-ip" type="button" role="tab" aria-selected="true" aria-controls="panel-ip" tabindex="0">Your IP</button>
+    <button class="section-tab" id="tab-command" type="button" role="tab" aria-selected="false" aria-controls="panel-command" tabindex="-1">Command line</button>
+    <button class="section-tab" id="tab-speedtest" type="button" role="tab" aria-selected="false" aria-controls="panel-speedtest" tabindex="-1">Speed test</button>
+    <button class="section-tab" id="tab-arcade" type="button" role="tab" aria-selected="false" aria-controls="panel-arcade" tabindex="-1">Arcade</button>
+  </div>
+
+  <div class="tab-panel" id="panel-ip" role="tabpanel" aria-labelledby="tab-ip" tabindex="0">
   <section class="stage">
     <img class="goblin goblin-left goblin-boop" src="assets/crazy-goblin-1.gif" alt="A goblin cackling at your IP address" width="241" height="280" loading="eager" tabindex="0" role="button" aria-label="Boop the cackling goblin">
 
@@ -75,7 +83,9 @@
 
     <img class="goblin goblin-right goblin-boop" src="assets/crazy-goblin-2.gif" alt="A goblin pointing and laughing at your location" width="257" height="300" loading="eager" tabindex="0" role="button" aria-label="Boop the pointing goblin">
   </section>
+  </div>
 
+  <div class="tab-panel" id="panel-command" role="tabpanel" aria-labelledby="tab-command" tabindex="0" hidden>
   <section class="terminal-section section-target" id="command-line">
     <h2 class="label center">Grab your IP from the command line <a class="section-link" href="#command-line" aria-label="Link to the command line section" title="Link to this section">#</a></h2>
     <div class="copy-row terminal-row">
@@ -88,7 +98,9 @@
       force a protocol.
     </p>
   </section>
+  </div>
 
+  <div class="tab-panel" id="panel-speedtest" role="tabpanel" aria-labelledby="tab-speedtest" tabindex="0" hidden>
   <section class="speed-section section-target" id="speedtest">
     <h2 class="label center">Make the goblins run <a class="section-link" href="#speedtest" aria-label="Link to the speed test" title="Link to this section">#</a></h2>
     <p class="speed-intro">
@@ -189,7 +201,9 @@
       </p>
     </div>
   </section>
+  </div>
 
+  <div class="tab-panel" id="panel-arcade" role="tabpanel" aria-labelledby="tab-arcade" tabindex="0" hidden>
   <section class="arcade-section section-target" id="arcade">
     <h2 class="label center">The goblin arcade <a class="section-link" href="#arcade" aria-label="Link to the goblin arcade" title="Link to this section">#</a></h2>
     <p class="arcade-intro">
@@ -227,6 +241,7 @@
       <a href="https://scores.ipgoblin.com/" target="_blank" rel="noopener noreferrer">See the high score tables &rarr;</a>
     </p>
   </section>
+  </div>
 
   <footer class="footer">
     <img class="hoard" src="assets/goblin-hoard.jpg" alt="The goblin hoard" width="400" loading="lazy">
@@ -245,6 +260,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="tabs.js"></script>
 <script src="app.js"></script>
 <script src="speedtest.js"></script>
 <script src="goblin-fun.js"></script>
